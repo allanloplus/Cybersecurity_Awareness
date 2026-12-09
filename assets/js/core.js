@@ -94,7 +94,6 @@
     const p = (App.tenant && App.tenant.params) || {};
     return String(s ?? '').replace(/\{\{(\w+)\}\}/g, (m, k) => (p[k] !== undefined && p[k] !== '' ? p[k] : '（待設定）'));
   };
-  App.link = (hash) => (App.tenantId !== (window.TENANT_LIST || [])[0] || qs.get('t') ? '?t=' + App.tenantId : location.pathname.split('/').pop() || './') + hash;
 
   /* ---------- 本機儲存（每家企業分開） ---------- */
   App.store = {

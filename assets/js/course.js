@@ -1,0 +1,421 @@
+/* 課程：課程清單、課程資料庫、課程介紹、動畫播放器（對話＋黑板＋隨堂小考＋互動）、課後測驗、完訓證明、線上簽到、保密切結書簽署 */
+(function () {
+  'use strict';
+  const { h } = App;
+  const F = (s) => App.fill(s);
+
+  /* 完訓條件：課後測驗及格，且（看完全部單元 或 有該課程的簽到紀錄，例如出席實體課） */
+  App.courseState = function (meta) {
+    const p = App.progress(meta.id);
+    const seen = Object.keys(p.units || {}).length;
+    const pass = !!(p.quiz && p.quiz.pass);
+    const attended = App.findRecords('checkin', (r) => r.courseId === meta.id && !String(r.sessionId).startsWith('ONLINE-')).length > 0;   /* 線上自學的自動簽到不算出席 */
+    const all = seen >= (meta.units || 0);
+    return { seen, total: meta.units || 0, pass, attended, all, done: pass && (all || attended), score: p.quiz ? p.quiz.score : undefined, p };
+  };
+
+  /* ---------- 簽到 ---------- */
+  App.checkedIn = (sid) => App.findRecords('checkin', (r) => r.sessionId === sid)[0];
+  App.checkin = function (ses, mode) {
+    if (App.checkedIn(ses.id)) return App.toast('這一場你已經簽到過了');
+    App.addRecord('checkin', { courseId: ses.courseId || ses.libId, sessionId: ses.id, mode: mode || ses.mode, date: ses.date });
+    App.game.addXp(10, '完成簽到');
+  };
+  function checkinDialog(ses) {
+    App.needMe(() => {
+      const inp = h('input', { placeholder: '講師公布的簽到碼', autocomplete: 'off', maxlength: 20 });
+      const msg = h('p', { class: 'hint' }, '實體課請掃描講師螢幕上的 QR Code，或輸入簽到碼。');
+      const dlg = App.dialog(h('form', { class: 'dialog-form', onsubmit: (e) => {
+        e.preventDefault();
+        if (inp.value.trim().toUpperCase() !== String(ses.code || '').toUpperCase()) { msg.textContent = '簽到碼不對，請再確認一次。'; msg.classList.add('err'); return; }
+        App.checkin(ses);
+        dlg.close();
+        App.render();
+      } }, h('h2', {}, '✍️ 線上簽到'), h('p', {}, ses.date + ' ' + (ses.time || '') + '｜' + sesTitle(ses)), h('label', { class: 'field' }, h('span', {}, '簽到碼'), inp), msg,
+        h('div', { class: 'dialog-actions' }, h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, '取消'), h('button', { class: 'btn primary' }, '簽到'))));
+    }, '簽到需要你的姓名與員工編號。');
+  }
+  const sesTitle = (s) => { const m = s.courseId ? App.courseMeta(s.courseId) : App.libItem(s.libId); return m ? (m.title || m.t) : (s.courseId || s.libId); };
+  function sesRow(s) {
+    const ok = App.checkedIn(s.id), lib = s.libId && App.libItem(s.libId);
+    return h('li', { class: 'ses' + (ok ? ' ok' : '') },
+      h('span', { class: 'when' }, h('b', {}, s.date.slice(5).replace('-', '/')), h('small', {}, s.time || '')),
+      h('span', { class: 'what' }, lib ? h('a', { href: lib.u, target: '_blank', rel: 'noopener' }, sesTitle(s) + ' ↗') : h('a', { href: '#course/' + s.courseId }, sesTitle(s)),
+        h('small', {}, s.mode + '｜' + (s.place || '') + (s.instructor ? '｜' + s.instructor : '')), s.note ? h('small', { class: 'muted' }, s.note) : null),
+      ok ? h('span', { class: 'pill ok' }, '已簽到') : h('button', { class: 'btn small', onclick: () => checkinDialog(s) }, '簽到'));
+  }
+  /* 掃 QR Code 進來：#checkin/<場次>/<簽到碼> */
+  App.route(/^checkin\/([^/]+)\/?(.*)$/, (sid, code) => {
+    const ses = App.sessions().find((s) => s.id === sid);
+    const box = h('div', { class: 'page narrow' });
+    if (!ses) { box.append(App.say('arale', 'confused', '找不到這個場次，請向講師確認 QR Code。')); return box; }
+    const paint = () => {
+      const ok = App.checkedIn(ses.id), me = App.me();
+      box.replaceChildren(h('h1', { class: 'ptitle' }, '✍️ 課程簽到'),
+        h('div', { class: 'card' }, h('h3', {}, sesTitle(ses)), h('p', {}, ses.date + ' ' + (ses.time || '') + '｜' + ses.mode + '｜' + (ses.place || ''))),
+        ok ? App.say('arale', 'cheer', ok.name + ' 簽到成功！時間 ' + App.fmtTime(ok.ts) + '。上課加油！')
+          : String(code).toUpperCase() !== String(ses.code || '').toUpperCase() ? App.say('arale', 'confused', '簽到碼不正確，請重新掃描講師螢幕上的 QR Code。')
+            : h('div', {}, App.say('arale', 'explain', me ? me.name + '，按下面的按鈕完成簽到。' : '先告訴阿拉蕾你是誰，再按簽到。'),
+              h('p', {}, h('button', { class: 'btn primary big', onclick: () => App.needMe(() => { App.checkin(ses); paint(); }) }, '我要簽到'))),
+        h('p', {}, ses.courseId ? h('a', { class: 'btn', href: '#course/' + ses.courseId }, '前往課程') : null, ' ', h('a', { class: 'btn ghost', href: '#home' }, '回巷口')));
+    };
+    paint();
+    return box;
+  });
+
+  /* ---------- 課程清單 ---------- */
+  function courseCard(m) {
+    const s = App.courseState(m), T = App.TYPE[m.type];
+    return h('a', { class: 'ccard', href: '#course/' + m.id, style: { '--c': T.color } },
+      h('span', { class: 'emo' }, m.emoji), h('span', { class: 'tag' }, T.emo + ' ' + T.name + '｜' + m.hours + ' 小時'),
+      h('b', {}, m.title), h('small', {}, m.subtitle),
+      h('span', { class: 'bar' }, h('i', { style: { width: (s.done ? 100 : Math.round((s.seen / Math.max(1, s.total)) * 90)) + '%' } })),
+      h('span', { class: 'st' }, s.done ? '✅ 已完訓' : s.seen ? '已看 ' + s.seen + '/' + s.total + ' 單元' : s.attended ? '已簽到，待測驗' : '尚未開始'));
+  }
+  App.route(/^courses$/, () => {
+    const all = App.courses(), years = [...new Set(all.map((c) => c.year))].sort((a, b) => b - a);
+    const today = App.ymd(), ses = App.sessions();
+    const up = ses.filter((s) => s.date >= today), past = ses.filter((s) => s.date < today);
+    return h('div', { class: 'page' },
+      h('h1', { class: 'ptitle' }, '🏫 巷口教室', h('small', {}, '線上課隨時上，實體課記得簽到')),
+      up.length ? h('section', { class: 'card' }, h('h3', {}, '🗓️ 接下來的課'), h('ul', { class: 'seslist' }, up.slice(0, 6).map(sesRow)),
+        past.length ? h('details', {}, h('summary', {}, '已過的場次（' + past.length + '）'), h('ul', { class: 'seslist' }, past.map(sesRow))) : null) : null,
+      years.map((y) => h('section', {}, h('h2', { class: 'stitle' }, y + ' 年度課程'),
+        Object.keys(App.TYPE).map((type) => { const list = all.filter((c) => c.year === y && c.type === type); return list.length ? h('div', { class: 'cgrid' }, list.map(courseCard)) : null; }))),
+      all.length ? null : h('p', { class: 'muted' }, '目前還沒有上架的課程。'),
+      h('section', { class: 'card libteaser' }, h('h3', {}, '📖 課程資料庫'), h('p', {}, 'Allan 顧問歷年製作的 ISO 27001、ISO 27701、ISO 42001、ISMS 運作流程、個案研討、測驗與遊戲，都收在這裡。'),
+        h('p', {}, h('a', { class: 'btn', href: '#library' }, '逛課程資料庫'))));
+  });
+
+  App.route(/^library$/, () => h('div', { class: 'page' },
+    h('h1', { class: 'ptitle' }, '📖 課程資料庫', h('small', {}, 'Allan 顧問的課程、測驗與遊戲')),
+    App.say('allan', 'smile', '這些是我歷年做的線上教材，各自是獨立的網站。想補強哪個主題就點進去；公司也可以把它們排進年度訓練計畫。'),
+    App.LIBRARY.map((c) => h('section', {}, h('h2', { class: 'stitle' }, c.emo + ' ' + c.name),
+      h('div', { class: 'tiles' }, c.items.map((x) => h('a', { class: 'tile', href: x.u, target: '_blank', rel: 'noopener' }, h('i', {}, x.e), h('b', {}, x.t), h('small', {}, x.d + (x.hours ? '｜約 ' + x.hours + ' 小時' : ''))))))),
+    h('p', { class: 'muted' }, '資料庫課程的課後測驗與證書以各課程網站為準；排入年度計畫的場次，可在「巷口教室」簽到留下紀錄。')));
+
+  /* ---------- 課程介紹 ---------- */
+  App.route(/^course\/([\w-]+)$/, async (id) => {
+    const c = await App.loadCourse(id), m = App.courseMeta(id) || { id, units: c.units.length }, T = App.TYPE[c.type];
+    const s = App.courseState(m), ses = App.sessions().filter((x) => x.courseId === id);
+    const next = c.units.findIndex((u) => !s.p.units[u.id]);
+    const canQuiz = s.all || s.attended;
+    const nda = c.type === 'onboarding' ? App.findRecords('nda')[0] : null;
+    return h('div', { class: 'page course' },
+      h('p', {}, h('a', { href: '#courses' }, '← 巷口教室')),
+      h('section', { class: 'chero', style: { '--c': T.color } },
+        h('span', { class: 'emo' }, c.emoji),
+        h('div', {}, h('span', { class: 'tag' }, c.year + '｜' + T.emo + ' ' + T.name + '｜' + c.hours + ' 小時｜' + c.level), h('h1', {}, c.title), h('p', { class: 'sub' }, c.subtitle), h('p', {}, F(c.summary)),
+          h('p', { class: 'muted' }, '對象：' + c.audience),
+          h('p', { class: 'cta' },
+            h('a', { class: 'btn primary big', href: '#play/' + id + '/' + (next < 0 ? 0 : next) }, s.seen === 0 ? '▶ 開始上課' : next < 0 ? '↺ 重看課程' : '▶ 繼續第 ' + (next + 1) + ' 單元'),
+            canQuiz ? h('a', { class: 'btn big', href: '#quiz/' + id }, s.pass ? '📝 再測一次' : '📝 課後測驗') : h('span', { class: 'btn big disabled', title: '看完所有單元或完成實體課簽到後開放' }, '🔒 課後測驗'),
+            s.done ? h('a', { class: 'btn big', href: '#cert/' + id }, '🎓 完訓證明') : null))),
+      h('section', { class: 'steps-row' },
+        h('span', { class: s.all || s.attended ? 'on' : '' }, '① 上課', h('small', {}, s.attended ? '已簽到' : s.seen + '/' + s.total + ' 單元')),
+        h('span', { class: s.pass ? 'on' : '' }, '② 課後測驗', h('small', {}, s.score !== undefined ? s.score + ' 分' : c.quiz.pass + ' 分及格')),
+        c.type === 'onboarding' ? h('span', { class: nda ? 'on' : '' }, '③ 簽署保密切結書', h('small', {}, nda ? '已簽署' : h('a', { href: '#nda' }, '前往簽署'))) : null,
+        h('span', { class: s.done ? 'on' : '' }, (c.type === 'onboarding' ? '④' : '③') + ' 完訓', h('small', {}, s.done ? '🎉' : '尚未完成'))),
+      ses.length ? h('section', { class: 'card' }, h('h3', {}, '🗓️ 本課程場次與簽到'), h('ul', { class: 'seslist' }, ses.map(sesRow))) : null,
+      h('section', { class: 'grid2' },
+        h('div', { class: 'card' }, h('h3', {}, '🎯 學完你能'), h('ul', {}, c.objectives.map((x) => h('li', {}, x)))),
+        h('div', { class: 'card' }, h('h3', {}, '🧩 對應 ISO/IEC 27001:2022'), h('ul', { class: 'chips' }, c.controls.map((x) => h('li', {}, x))))),
+      h('h2', { class: 'stitle' }, '單元'),
+      h('ol', { class: 'units' }, c.units.map((u, i) => h('li', { class: s.p.units[u.id] ? 'seen' : '' },
+        h('a', { href: '#play/' + id + '/' + i }, h('b', {}, (i + 1) + '. ' + u.title), h('small', {}, u.goal), h('span', { class: 'min' }, (s.p.units[u.id] ? '✅ ' : '') + '課堂 ' + u.minutes + ' 分'))))),
+      h('details', { class: 'card' }, h('summary', {}, '🧑‍🏫 講師帶課流程表（' + c.hours * 60 + ' 分鐘）'),
+        h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['時間', '內容', '方式'].map((x) => h('th', {}, x)))),
+          h('tbody', {}, (() => { let t = 0; return c.agenda.map((a) => { const from = t; t += a.min; return h('tr', {}, h('td', {}, from + '–' + t + ' 分'), h('td', {}, a.title), h('td', {}, a.how)); }); })())),
+        h('p', { class: 'muted' }, '實體課：講師投影播放動畫，並帶領互動與討論；學員以手機掃 QR Code 簽到，課後在自己的裝置完成測驗。')),
+      (c.sources || []).length ? h('details', { class: 'card' }, h('summary', {}, '📎 參考來源'), h('ul', {}, c.sources.map((x) => h('li', {}, x.url ? h('a', { href: x.url, target: '_blank', rel: 'noopener' }, x.title) : x.title)))) : null,
+      h('p', { class: 'muted credits' }, '創意規劃：' + c.credits.plan + '｜' + c.credits.content));
+  });
+
+  /* ---------- 黑板 ---------- */
+  const ul = (items, cls) => h('ul', { class: cls || '' }, (items || []).map((x) => h('li', {}, F(x))));
+  const flags = (list) => (list || []).length ? h('div', { class: 'flags' }, h('b', {}, '🚩 可疑點'), ul(list)) : null;
+  function board(b) {
+    const k = b.kind;
+    if (k === 'bullets') return ul(b.items, 'b-bullets');
+    if (k === 'compare') return h('div', { class: 'b-compare' }, [b.left, b.right].map((s, i) => h('div', { class: i ? 'r' : 'l' }, h('h4', {}, F(s.title)), ul(s.items))));
+    if (k === 'steps') return h('ol', { class: 'b-steps' }, b.items.map((x) => h('li', {}, h('b', {}, F(x.t)), h('span', {}, F(x.d)))));
+    if (k === 'stat') return h('div', { class: 'b-stat' }, h('b', {}, F(b.value)), h('p', {}, F(b.label)), b.note ? h('small', {}, F(b.note)) : null);
+    if (k === 'case') return h('div', { class: 'b-case' }, h('h4', {}, '📁 ' + F(b.title)), ul(b.facts), h('p', { class: 'lesson' }, '💡 ' + F(b.lesson)));
+    if (k === 'mail') return h('div', { class: 'b-mail' }, h('p', { class: 'mh' }, h('b', {}, '寄件人 '), F(b.from)), h('p', { class: 'mh' }, h('b', {}, '主旨 '), F(b.subject)),
+      h('div', { class: 'mb' }, (b.body || []).map((x) => h('p', {}, F(x)))), flags(b.flags));
+    if (k === 'chat') return h('div', { class: 'b-chat' }, b.app ? h('p', { class: 'app' }, F(b.app)) : null,
+      b.messages.map((x) => h('div', { class: 'msg' + (x.me ? ' me' : '') }, h('small', {}, F(x.who)), h('p', {}, F(x.text)))), flags(b.flags));
+    if (k === 'quote') return h('blockquote', { class: 'b-quote' }, h('p', {}, F(b.text)), b.by ? h('cite', {}, '— ' + F(b.by)) : null);
+    if (k === 'table') return h('table', { class: 'tbl b-table' }, h('thead', {}, h('tr', {}, b.head.map((x) => h('th', {}, F(x))))), h('tbody', {}, b.rows.map((r) => h('tr', {}, r.map((x) => h('td', {}, F(x)))))));
+    if (k === 'tenant') return App.tenantBlock(b.show, b.topic);
+    return h('p', {}, '');
+  }
+
+  /* ---------- 選擇題（隨堂小考與今日一題共用的樣式） ---------- */
+  function oneQuestion(q, onDone) {
+    const order = App.shuffle(q.options.map((o, i) => i));
+    const box = h('div', { class: 'qbox' });
+    const paint = (picked) => box.replaceChildren(h('p', { class: 'q' }, F(q.q)),
+      h('div', { class: 'opts' }, order.map((i) => h('button', { type: 'button', disabled: picked !== null,
+        class: 'opt' + (picked !== null && i === q.answer ? ' right' : '') + (picked === i && i !== q.answer ? ' wrong' : ''),
+        onclick: () => { paint(i); onDone(i === q.answer); } }, F(q.options[i])))),
+      picked !== null ? App.say('allan', picked === q.answer ? 'smile' : 'point', (picked === q.answer ? '答對了。' : '再想一下。') + F(q.why)) : null);
+    paint(null);
+    return box;
+  }
+
+  /* ---------- 互動 ---------- */
+  function activity(a, done) {
+    const box = h('div', { class: 'act act-' + a.kind });
+    const head = [h('h3', {}, '🎮 ' + F(a.title)), a.intro ? h('p', { class: 'intro' }, F(a.intro)) : null];
+    if (a.kind === 'scenario') {
+      let ri = 0, score = 0;
+      const max = a.rounds.length * 2;
+      const paint = (picked) => {
+        if (ri >= a.rounds.length) {
+          box.replaceChildren(...head, App.say('arale', score >= max * 0.75 ? 'cheer' : 'explain', '模擬結束！你拿到 ' + score + ' / ' + max + ' 分。' + (score >= max * 0.75 ? '判斷很到位！' : '沒關係，重點是記住 Allan 的講評。')));
+          return done(score >= max * 0.5 ? 8 : 4);
+        }
+        const r = a.rounds[ri];
+        box.replaceChildren(...head, h('p', { class: 'round' }, '第 ' + (ri + 1) + ' / ' + a.rounds.length + ' 回合'), App.say(r.who === 'allan' ? 'allan' : 'arale', r.who === 'allan' ? 'think' : 'surprise', F(r.situation)),
+          h('div', { class: 'opts' }, r.options.map((o) => h('button', { type: 'button', disabled: !!picked, class: 'opt' + (picked === o ? (o.score === 2 ? ' right' : o.score === 1 ? ' soso' : ' wrong') : ''), onclick: () => { score += o.score; paint(o); } }, F(o.text)))),
+          picked ? App.say('allan', picked.score === 2 ? 'smile' : picked.score === 1 ? 'think' : 'trouble', F(picked.feedback)) : null,
+          picked ? h('p', {}, h('button', { class: 'btn primary', onclick: () => { ri += 1; paint(null); } }, ri + 1 < a.rounds.length ? '下一回合' : '看結果')) : null);
+      };
+      paint(null);
+    } else if (a.kind === 'sort') {
+      const cards = App.shuffle(a.cards);
+      let i = 0, ok = 0;
+      const paint = (picked) => {
+        if (i >= cards.length) {
+          box.replaceChildren(...head, App.say('arale', ok === cards.length ? 'cheer' : 'thumb', '分類完成！' + cards.length + ' 張卡你分對了 ' + ok + ' 張。'));
+          return done(ok >= cards.length * 0.6 ? 8 : 4);
+        }
+        const c = cards[i];
+        box.replaceChildren(...head, h('p', { class: 'round' }, '第 ' + (i + 1) + ' / ' + cards.length + ' 張'), h('div', { class: 'sortcard' }, F(c.text)),
+          h('div', { class: 'bins' }, a.bins.map((b, bi) => h('button', { type: 'button', disabled: picked !== null, class: 'opt' + (picked !== null && bi === c.bin ? ' right' : '') + (picked === bi && bi !== c.bin ? ' wrong' : ''),
+            onclick: () => { if (bi === c.bin) ok += 1; paint(bi); } }, F(b)))),
+          picked !== null ? App.say('allan', picked === c.bin ? 'smile' : 'point', F(c.why)) : null,
+          picked !== null ? h('p', {}, h('button', { class: 'btn primary', onclick: () => { i += 1; paint(null); } }, i + 1 < cards.length ? '下一張' : '看結果')) : null);
+      };
+      paint(null);
+    } else if (a.kind === 'match') {
+      const left = a.pairs.map((p, i) => ({ i, t: p.a })), right = App.shuffle(a.pairs.map((p, i) => ({ i, t: p.b })));
+      const got = new Set();
+      let sel = null, miss = 0;
+      const paint = (bad) => {
+        box.replaceChildren(...head, h('div', { class: 'matchgrid' },
+          h('div', {}, left.map((x) => h('button', { type: 'button', disabled: got.has(x.i), class: 'opt' + (got.has(x.i) ? ' right' : '') + (sel === x.i ? ' sel' : ''), onclick: () => { sel = x.i; paint(); } }, F(x.t)))),
+          h('div', {}, right.map((x) => h('button', { type: 'button', disabled: got.has(x.i) || sel === null, class: 'opt' + (got.has(x.i) ? ' right' : '') + (bad === x.i ? ' wrong' : ''),
+            onclick: () => { if (x.i === sel) { got.add(x.i); sel = null; paint(); } else { miss += 1; paint(x.i); } } }, F(x.t))))),
+          h('p', { class: 'hint' }, got.size === a.pairs.length ? '' : sel === null ? '先點左邊一項，再點右邊對應的一項。' : '現在點右邊對應的那一項。'),
+          got.size === a.pairs.length ? App.say('arale', 'cheer', '全部配對成功！' + (miss ? '中間點錯 ' + miss + ' 次，沒關係。' : '而且一次都沒錯！')) : null);
+        if (got.size === a.pairs.length) done(8);
+      };
+      paint();
+    } else {
+      const open = new Set();
+      const paint = () => {
+        box.replaceChildren(...head, a.questions.map((q, i) => h('div', { class: 'dq-item' }, h('p', { class: 'q' }, (i + 1) + '. ' + F(q.q)), App.say('arale', 'think', '提示：' + F(q.hint)),
+          open.has(i) ? h('div', { class: 'points' }, h('b', {}, 'Allan 的參考要點'), ul(q.points))
+            : h('button', { class: 'btn small', onclick: () => { open.add(i); paint(); if (open.size === a.questions.length) done(6); } }, '我想好了，看參考要點'))),
+          h('p', { class: 'hint' }, '實體課由講師帶領分組討論；線上課請先自己想一想，再看參考要點。'));
+      };
+      paint();
+    }
+    return box;
+  }
+
+  /* ---------- 播放器 ---------- */
+  App.route(/^play\/([\w-]+)\/(\d+)$/, async (id, ui) => {
+    const c = await App.loadCourse(id);
+    const u = c.units[+ui];
+    if (!u) return App.go('#course/' + id);
+    /* 線上自學：第一次開始上課時自動留下線上簽到紀錄 */
+    if (App.me() && !App.findRecords('checkin', (r) => r.courseId === id).length) App.addRecord('checkin', { courseId: id, sessionId: 'ONLINE-' + id, mode: '線上自學', date: App.ymd() });
+
+    const steps = u.scenes.map((s, i) => ({ t: 'scene', i })).concat([{ t: 'check' }, { t: 'activity' }, { t: 'done' }]);
+    let si = 0, li = 0, auto = App.store.get('autoplay', true), timer = null, gate = false;
+    const root = h('div', { class: 'player' });
+    const stage = h('div', { class: 'stage' }), ctrl = h('div', { class: 'p-ctrl' }), dots = h('div', { class: 'dots' });
+    const clear = () => { clearTimeout(timer); App.Voice.stop(); };
+    App.onCleanup(clear);
+
+    function speak() {
+      const s = u.scenes[steps[si].i], [who, , text] = s.lines[li];
+      const my = si + ':' + li;
+      const nextSoon = (ms) => { if (auto && my === si + ':' + li) timer = setTimeout(() => my === si + ':' + li && go(1), ms); };
+      if (!App.Voice.on()) return nextSoon(Math.max(2200, [...text].length * 190));
+      stage.classList.add('talking');
+      const off = () => stage.classList.remove('talking');
+      App.Voice.say(id, who, text, { onEnd: () => { off(); nextSoon(450); }, onStop: off, onError: () => { off(); nextSoon(Math.max(2200, [...text].length * 190)); }, onBlocked: () => { off(); App.toast('點一下「下一句」開始播放語音'); } });
+    }
+    function paint() {
+      clear();
+      const st = steps[si];
+      dots.replaceChildren(...steps.map((x, i) => h('i', { class: (i < si ? 'past' : i === si ? 'cur' : '') + ' ' + x.t, title: x.t === 'scene' ? u.scenes[x.i].title : x.t === 'check' ? '隨堂小考' : x.t === 'activity' ? '互動' : '完成' })));
+      gate = false;
+      if (st.t === 'scene') {
+        const s = u.scenes[st.i], [who, face, text] = s.lines[li];
+        stage.className = 'stage bg-' + s.bg;
+        stage.replaceChildren(h('div', { class: 'scene-title' }, h('small', {}, '場景 ' + (st.i + 1) + ' / ' + u.scenes.length), h('b', {}, F(s.title))),
+          h('div', { class: 'board bk-' + s.board.kind }, board(s.board)),
+          h('div', { class: 'talk talk-' + who, onclick: () => go(1) }, App.charImg(who, face), h('div', { class: 'bubble' }, h('b', { class: 'who' }, App.cast[who].name), h('p', {}, text),
+            h('small', { class: 'cnt' }, (li + 1) + ' / ' + s.lines.length))));
+        speak();
+      } else if (st.t === 'check') {
+        stage.className = 'stage bg-classroom quiet';
+        gate = true;
+        stage.replaceChildren(h('div', { class: 'panel' }, h('h3', {}, '✏️ 隨堂小考'), oneQuestion(u.check, (ok) => { gate = false; if (ok) App.game.addXp(5, '隨堂小考答對'); paintCtrl(); })));
+      } else if (st.t === 'activity') {
+        stage.className = 'stage bg-classroom quiet';
+        gate = true;
+        stage.replaceChildren(h('div', { class: 'panel' }, activity(u.activity, (xp) => { if (gate) { gate = false; App.game.addXp(xp, '完成互動'); paintCtrl(); } })));
+      } else {
+        const p = App.progress(id), first = !p.units[u.id];
+        p.units[u.id] = Date.now();
+        App.setProgress(id, p);
+        if (first) App.game.addXp(15, '完成單元');
+        const last = +ui >= c.units.length - 1;
+        stage.className = 'stage bg-classroom quiet';
+        stage.replaceChildren(h('div', { class: 'panel center' }, App.say('arale', 'cheer', '第 ' + (+ui + 1) + ' 單元「' + u.title + '」完成！' + (last ? '全部單元都看完了，去挑戰課後測驗吧！' : '休息一下，或直接進下一單元。')),
+          last ? h('div', { class: 'card' }, h('h3', {}, '🎁 帶走這幾句'), ul(c.takeaways)) : null,
+          h('p', { class: 'cta' }, last ? h('a', { class: 'btn primary big', href: '#quiz/' + id }, '📝 前往課後測驗') : h('a', { class: 'btn primary big', href: '#play/' + id + '/' + (+ui + 1) }, '▶ 下一單元：' + c.units[+ui + 1].title),
+            h('a', { class: 'btn big', href: '#course/' + id }, '回課程首頁'))));
+      }
+      paintCtrl();
+    }
+    function paintCtrl() {
+      const st = steps[si];
+      ctrl.replaceChildren(
+        h('button', { class: 'btn', disabled: si === 0 && li === 0, onclick: () => go(-1) }, '← 上一步'),
+        st.t === 'scene' ? h('button', { class: 'btn small' + (auto ? ' on' : ''), 'aria-pressed': String(auto), onclick: () => { auto = !auto; App.store.set('autoplay', auto); paint(); } }, auto ? '⏸ 自動播放中' : '▶ 自動播放') : h('span', {}),
+        st.t === 'scene' ? h('button', { class: 'btn small', onclick: () => { clear(); speak(); } }, '↻ 重聽') : h('span', {}),
+        st.t === 'done' ? h('span', {}) : h('button', { class: 'btn primary', disabled: gate, onclick: () => go(1) }, st.t === 'scene' ? '下一句 →' : gate ? '先完成這一關' : '繼續 →'));
+    }
+    function go(d) {
+      const st = steps[si];
+      if (d > 0) {
+        if (gate) return;
+        if (st.t === 'scene' && li < u.scenes[st.i].lines.length - 1) li += 1;
+        else if (si < steps.length - 1) { si += 1; li = 0; }
+        else return;
+      } else {
+        if (st.t === 'scene' && li > 0) li -= 1;
+        else if (si > 0) { si -= 1; const p = steps[si]; li = p.t === 'scene' ? u.scenes[p.i].lines.length - 1 : 0; }
+        else return;
+      }
+      paint();
+    }
+    const onKey = (e) => {
+      if (e.target.closest('input,textarea,button,a')) return;
+      if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); go(1); }
+      if (e.key === 'ArrowLeft') go(-1);
+    };
+    document.addEventListener('keydown', onKey);
+    App.onCleanup(() => document.removeEventListener('keydown', onKey));
+
+    root.append(h('div', { class: 'p-head' }, h('a', { href: '#course/' + id, class: 'back' }, '← ' + c.title),
+      h('b', {}, '第 ' + (+ui + 1) + ' 單元｜' + u.title), dots, App.Voice.toggleButton()), stage, ctrl);
+    paint();
+    return root;
+  });
+
+  /* ---------- 課後測驗 ---------- */
+  App.route(/^quiz\/([\w-]+)$/, async (id) => {
+    const c = await App.loadCourse(id), Q = c.quiz;
+    const box = h('div', { class: 'page narrow quiz' });
+    const intro = () => box.replaceChildren(h('p', {}, h('a', { href: '#course/' + id }, '← ' + c.title)), h('h1', { class: 'ptitle' }, '📝 課後測驗'),
+      App.say('allan', 'smile', '從題庫隨機抽 ' + Q.draw + ' 題，' + Q.pass + ' 分及格。沒過可以再考，每次題目和選項順序都會不一樣。'),
+      h('p', {}, h('button', { class: 'btn primary big', onclick: () => App.needMe(run, '測驗成績需要記在你的名下。') }, '開始作答')));
+    function run() {
+      if (!App.findRecords('checkin', (r) => r.courseId === id).length) App.addRecord('checkin', { courseId: id, sessionId: 'ONLINE-' + id, mode: '線上自學', date: App.ymd() });
+      const qs = App.shuffle(Q.questions).slice(0, Q.draw).map((q) => ({ q, order: App.shuffle([0, 1, 2, 3]), pick: null }));
+      const form = h('form', { onsubmit: (e) => { e.preventDefault(); const miss = qs.findIndex((x) => x.pick === null); if (miss >= 0) { App.toast('第 ' + (miss + 1) + ' 題還沒作答'); form.children[miss].scrollIntoView({ behavior: 'smooth', block: 'center' }); return; } result(qs); } },
+        qs.map((x, n) => h('fieldset', { class: 'qitem' }, h('legend', {}, (n + 1) + '. ' + F(x.q.q)),
+          x.order.map((i) => h('label', { class: 'ropt' }, h('input', { type: 'radio', name: 'q' + n, onchange: () => { x.pick = i; } }), h('span', {}, F(x.q.options[i])))))),
+        h('p', {}, h('button', { class: 'btn primary big' }, '交卷')));
+      box.replaceChildren(h('h1', { class: 'ptitle' }, '📝 ' + c.title, h('small', {}, '共 ' + qs.length + ' 題')), form);
+      window.scrollTo(0, 0);
+    }
+    function result(qs) {
+      const right = qs.filter((x) => x.pick === x.q.answer).length, score = Math.round((right / qs.length) * 100), pass = score >= Q.pass;
+      const p = App.progress(id), best = p.quiz && p.quiz.pass && p.quiz.score > score;
+      if (!best) p.quiz = { score, pass, ts: Date.now() };
+      p.attempts = (p.attempts || 0) + 1;
+      App.setProgress(id, p);
+      App.addRecord('quiz', { courseId: id, score, pass, attempt: p.attempts, wrong: qs.filter((x) => x.pick !== x.q.answer).map((x) => x.q.q.slice(0, 24)).join('；') });
+      if (pass) { App.game.addXp(30, '通過課後測驗'); App.game.badge('firstquiz'); if (score === 100) App.game.badge('perfect'); }
+      const st = App.courseState(App.courseMeta(id) || { id, units: c.units.length });
+      if (st.done && !App.findRecords('complete', (r) => r.courseId === id).length) {
+        App.addRecord('complete', { courseId: id, score, hours: c.hours });
+        if (c.type === 'annual') App.game.badge('allyear');
+      }
+      box.replaceChildren(h('h1', { class: 'ptitle' }, '成績：' + score + ' 分', h('small', {}, pass ? '及格 🎉' : '未達 ' + Q.pass + ' 分')),
+        App.say(pass ? 'arale' : 'allan', pass ? 'cheer' : 'think', pass ? '答對 ' + right + ' / ' + qs.length + ' 題，通過！' + (st.done ? '這門課完訓囉。' : '再把單元看完或完成簽到，就完訓了。') : '答對 ' + right + ' / ' + qs.length + ' 題。看看下面的解析，準備好再考一次。'),
+        h('p', { class: 'cta' }, pass && st.done ? h('a', { class: 'btn primary big', href: '#cert/' + id }, '🎓 完訓證明') : null,
+          pass && c.type === 'onboarding' && !App.findRecords('nda').length ? h('a', { class: 'btn primary big', href: '#nda' }, '🤐 下一步：簽署保密切結書') : null,
+          pass ? null : h('button', { class: 'btn primary big', onclick: run }, '再考一次'), h('a', { class: 'btn big', href: '#course/' + id }, '回課程首頁')),
+        h('h2', { class: 'stitle' }, '逐題解析'),
+        qs.map((x, n) => { const ok = x.pick === x.q.answer; return h('div', { class: 'review ' + (ok ? 'ok' : 'ng') }, h('p', { class: 'q' }, (ok ? '⭕ ' : '❌ ') + (n + 1) + '. ' + F(x.q.q)),
+          ok ? null : h('p', {}, '你的答案：' + F(x.q.options[x.pick])), h('p', {}, h('b', {}, '正確答案：'), F(x.q.options[x.q.answer])), h('p', { class: 'why' }, F(x.q.why))); }));
+      window.scrollTo(0, 0);
+    }
+    intro();
+    return box;
+  });
+
+  /* ---------- 完訓證明 ---------- */
+  App.route(/^cert\/([\w-]+)$/, async (id) => {
+    const c = await App.loadCourse(id), st = App.courseState(App.courseMeta(id) || { id, units: c.units.length }), me = App.me();
+    if (!st.done || !me) return h('div', { class: 'page narrow' }, App.say('arale', 'explain', '完成上課（或實體課簽到）並通過課後測驗後，就能領完訓證明。'), h('p', {}, h('a', { class: 'btn', href: '#course/' + id }, '回課程')));
+    const t = App.tenant;
+    return h('div', { class: 'page narrow' },
+      h('div', { class: 'cert' }, h('div', { class: 'cert-in' },
+        h('p', { class: 'org' }, t.logo + ' ' + t.name), h('h1', {}, '完訓證明'),
+        h('p', { class: 'nm' }, me.name), h('p', {}, me.empId + (me.dept ? '｜' + me.dept : '')),
+        h('p', {}, '已完成 ' + c.year + ' 年度' + App.TYPE[c.type].name + '課程'), h('h2', {}, c.emoji + ' ' + c.title),
+        h('p', {}, '訓練時數 ' + c.hours + ' 小時｜課後測驗 ' + st.score + ' 分｜' + App.ymd(new Date(st.p.quiz.ts))),
+        h('div', { class: 'cert-foot' }, App.charImg('allan', 'smile'), h('p', {}, '講師：Allan Lo 顧問 與 AI 小助手阿拉蕾', h('br'), h('small', {}, '資安巷口｜資安認知課程平台')), App.charImg('arale', 'thumb')))),
+      h('p', { class: 'cta noprint' }, h('button', { class: 'btn primary', onclick: () => window.print() }, '🖨️ 列印／存成 PDF'), h('a', { class: 'btn', href: '#course/' + id }, '回課程')));
+  });
+
+  /* ---------- 保密切結書線上簽署 ---------- */
+  App.route(/^nda$/, () => {
+    const t = App.tenant, n = t.nda || {}, done = App.findRecords('nda')[0];
+    const box = h('div', { class: 'page narrow' });
+    if (done) {
+      box.append(h('h1', { class: 'ptitle' }, '🤐 ' + (n.title || '保密切結書')), App.say('arale', 'thumb', done.name + ' 已於 ' + App.fmtTime(done.ts) + ' 完成線上簽署。'),
+        App.store.get('ndaSig') ? h('img', { class: 'sigimg', src: App.store.get('ndaSig'), alt: '簽名' }) : null, h('p', {}, h('a', { class: 'btn', href: '#courses' }, '回巷口教室')));
+      return box;
+    }
+    const cv = h('canvas', { class: 'sig', width: 600, height: 180, 'aria-label': '簽名區' });
+    const ctx = cv.getContext('2d');
+    let drawing = false, inked = false;
+    const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * (cv.width / r.width), (e.clientY - r.top) * (cv.height / r.height)]; };
+    ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.strokeStyle = '#1b2340';
+    cv.addEventListener('pointerdown', (e) => { drawing = true; inked = true; cv.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...pos(e)); });
+    cv.addEventListener('pointermove', (e) => { if (drawing) { ctx.lineTo(...pos(e)); ctx.stroke(); } });
+    cv.addEventListener('pointerup', () => { drawing = false; });
+    const checks = (n.points || []).map((x) => h('label', { class: 'ropt' }, h('input', { type: 'checkbox', required: true }), h('span', {}, x)));
+    const nameIn = h('input', { placeholder: '請輸入姓名', required: true, autocomplete: 'off' });
+    const msg = h('p', { class: 'hint' }, n.note || '');
+    box.append(h('h1', { class: 'ptitle' }, '🤐 ' + (n.title || '保密切結書'), h('small', {}, (n.docNo || '') + '｜' + t.name)),
+      App.say('allan', 'point', '簽名之前，請逐條確認你瞭解這些義務。有任何疑問，先問人資或資安窗口再簽。'),
+      h('form', { class: 'card', onsubmit: (e) => {
+        e.preventDefault();
+        App.needMe((me) => {
+          if (nameIn.value.trim() !== me.name) { msg.textContent = '輸入的姓名與你的學員資料（' + me.name + '）不一致。'; msg.classList.add('err'); return; }
+          if (!inked) { msg.textContent = '請在簽名區簽名。'; msg.classList.add('err'); return; }
+          App.store.set('ndaSig', cv.toDataURL('image/png'));
+          App.addRecord('nda', { doc: (n.docNo || '') + ' ' + (n.title || '保密切結書'), signed: true });
+          App.game.addXp(20, '完成保密切結書簽署'); App.game.badge('nda');
+          App.render();
+        }, '簽署紀錄需要你的姓名與員工編號。');
+      } }, h('h3', {}, '我已閱讀並瞭解：'), checks, h('label', { class: 'field' }, h('span', {}, '立切結書人（姓名）'), nameIn),
+        h('p', {}, '簽名：'), cv, h('p', {}, h('button', { type: 'button', class: 'btn small', onclick: () => { ctx.clearRect(0, 0, cv.width, cv.height); inked = false; } }, '清除重簽')),
+        msg, h('p', {}, h('button', { class: 'btn primary big' }, '確認簽署'))),
+      h('p', { class: 'muted' }, '線上簽署會留下姓名、員工編號與時間紀錄；簽名圖檔只存在這台裝置。是否另需簽署紙本正本，依 ' + t.short + ' 的人事規定辦理。'));
+    return box;
+  });
+})();

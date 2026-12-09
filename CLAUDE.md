@@ -1,0 +1,40 @@
+# 資安巷口：資安認知課程平台｜專案規範
+
+使用者是 ISMS／PIMS 輔導顧問，也是驗證公司的稽核員（專長資安與企業 MIS 管理）。一律以繁體中文（臺灣用語）溝通與撰寫內容。
+
+## 這是什麼
+
+給多家企業共用的資安課程平台（純靜態網站，沒有建置步驟，可直接放 GitHub Pages）。
+三類課程：新進人員（到職當天，含政策、守則、保密切結書）、年度資安宣導（每年至少 1 次、3 小時）、資安專業課程（每年至少 4 門、每門 3 小時）。所有課程都有線上簽到與課後測驗。
+角色固定是 Allan 顧問（講師）與 AI 小助手阿拉蕾（活潑串場）。
+
+## 三個工作流程（slash command）
+
+- `/course-topics`：搜尋當下熱門資安主題，提出建議方案（只提案，等 Allan 確認）。
+- `/course-build`：依確認的主題產生教材、題庫、語音並上架。
+- `/tenant-new`：用企業的 Word 檔新增企業或更換政策與守則。
+
+## 結構
+
+- `index.html`、`assets/js/*.js`、`assets/css/app.css`：平台本體。`core.js` 核心、`home.js` 巷口與公佈欄、`course.js` 課程播放器／測驗／簽到／保密切結書、`games.js` 小遊戲、`admin.js` 管理區。
+- `courses/<年度>/<代號>/course.js`：教材，格式見 `docs/COURSE_FORMAT.md`。`voice/` 與 `courses/registry.js` 是工具產生的，不要手改。
+- `tenants/<企業>/tenant.js`（手動維護的設定）與 `policy.js`（由 Word 檔產生的政策與守則）。網址 `?t=<企業代號>` 切換。
+- `assets/js/library-data.js`：課程資料庫，收錄 Allan 其他 repo 的課程、測驗與遊戲（以連結方式）。Allan 有新的課程網站時加在這裡。
+- `assets/js/daily-data.js`：每日小叮嚀、今日一題、小遊戲題庫（依日期輪流）。
+- `backend/`：選用的紀錄後端（Google Apps Script）。
+
+## 必須遵守
+
+1. **多企業共用**：教材台詞不寫特定企業名稱、文件編號與自訂數值（密碼長度、鎖定分鐘數）；公司規定一律用 `tenant` 黑板從企業設定顯示。
+2. **語音（必做）**：使用既有課程的聲音，不可更換。Allan `zh-TW-YunJheNeural` rate `+6%`；阿拉蕾 `zh-TW-HsiaoYuNeural` rate `+12%` pitch `+28Hz`。
+   改完台詞後執行 `python3 tools/build_voice.py <代號>` 並把 `voice/` 一併提交。網站以「角色|台詞文字」對應語音檔，找不到時改用瀏覽器語音。
+3. **事實**：不捏造事件、金額、公司名與統計數字；法規條號與時限只寫確定的。回報時列出需要 Allan 審閱的內容。
+4. **製作資訊**：`credits.plan` 寫「Allan Lo 顧問（http://www.123hi.org），＜製作年月＞」；內容註明由 AI 生成、經顧問審閱。
+5. 角色表情：Allan `smile laugh think trouble surprise point wink shock`；阿拉蕾 `laugh think surprise confused explain cry thumb cheer`。
+6. 企業提供的文件是客戶資料，公開前先向 Allan 確認。
+
+## 發布前檢查
+
+- `node tools/publish.mjs`（內含格式檢查）與 `node --check assets/js/*.js`。
+- 起本機伺服器（`python3 -m http.server`），用 headless Chromium 在桌機與手機寬度走過：巷口、課程介紹、播放一個單元到底（含隨堂小考與互動）、課後測驗、管理區四個分頁；不能有 console 錯誤或水平捲動。
+- 測試可用 `?today=2027-03-17` 指定日期、`?t=seaside` 切換第二家示範企業。

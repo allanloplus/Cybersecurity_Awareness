@@ -1,0 +1,158 @@
+/* 里長辦公室（管理區）：年度訓練計畫與核准、場次 QR 簽到、訓練紀錄與報表、企業設定與課程上架狀態 */
+(function () {
+  'use strict';
+  const { h } = App;
+  let tab = 'plan', year = null, remote = null, sesPick = null;
+
+  const unlocked = () => sessionStorage.getItem('sa:admin:' + App.tenantId) === '1';
+  function gate() {
+    const inp = h('input', { type: 'password', placeholder: '管理進入碼', autocomplete: 'off' }), msg = h('p', { class: 'hint' }, '進入碼設定在企業設定檔的 adminPin。它只是避免學員誤入，不是安全機制；個資與成績請以紀錄後端的存取權限管控。');
+    return h('div', { class: 'page narrow' }, h('h1', { class: 'ptitle' }, '🏛️ 里長辦公室'), App.say('allan', 'smile', '這裡是訓練承辦人與講師用的管理區。'),
+      h('form', { class: 'card', onsubmit: (e) => { e.preventDefault(); if (inp.value === String(App.tenant.adminPin || '')) { sessionStorage.setItem('sa:admin:' + App.tenantId, '1'); App.render(); } else { msg.textContent = '進入碼不正確。'; msg.classList.add('err'); } } },
+        h('label', { class: 'field' }, h('span', {}, '進入碼'), inp), msg, h('p', {}, h('button', { class: 'btn primary' }, '進入'))));
+  }
+
+  /* 年度計畫：以企業設定檔為底，管理者的調整存在本機（planOverride），可匯出貼回設定檔 */
+  const plans = () => App.tenant.plans || {};
+  function savePlan(y, p) {
+    const over = App.store.get('planOverride', {});
+    over[y] = p;
+    App.store.set('planOverride', over);
+    App.tenant.plans = Object.assign({}, App.tenant.plans, over);
+  }
+  const itemTitle = (s) => { const m = s.courseId ? App.courseMeta(s.courseId) : App.libItem(s.libId); return m ? (m.emoji || m.e) + ' ' + (m.title || m.t) : (s.courseId || s.libId); };
+  const itemHours = (s) => { const m = s.courseId ? App.courseMeta(s.courseId) : App.libItem(s.libId); return (m && m.hours) || ''; };
+
+  function planTab() {
+    const ys = Object.keys(plans()).sort();
+    if (!year || !plans()[year]) year = ys[ys.length - 1] || String(App.now().getFullYear() + 1);
+    const p = plans()[year] || { title: year + ' 年度資訊安全訓練計畫', preparedBy: '', approverRole: '主管', approvedBy: '', approvedDate: '', goals: [], sessions: [] };
+    const edit = (s, k, ph, w) => h('input', { value: s[k] || '', placeholder: ph, style: { width: w || '100%' }, onchange: (e) => { s[k] = e.target.value.trim(); savePlan(year, p); } });
+    const opts = [h('optgroup', { label: '平台課程' }, App.courses().map((c) => h('option', { value: 'c:' + c.id }, c.id + ' ' + c.title))),
+      App.LIBRARY.filter((c) => c.cat !== 'game').map((c) => h('optgroup', { label: '資料庫｜' + c.name }, c.items.map((x) => h('option', { value: 'l:' + x.id }, x.t))))];
+    const sel = h('select', {}, opts);
+    const types = { onboarding: 0, annual: 0, pro: 0 };
+    p.sessions.forEach((s) => { const m = s.courseId && App.courseMeta(s.courseId); if (m) types[m.type] += 1; });
+    const proN = new Set(p.sessions.map((s) => s.courseId).filter((id) => (App.courseMeta(id) || {}).type === 'pro')).size;
+    return h('div', {},
+      h('div', { class: 'noprint toolbar' }, h('label', {}, '年度 ', h('select', { onchange: (e) => { year = e.target.value; App.render(); } }, ys.map((y) => h('option', { value: y, selected: y === year }, y)))),
+        h('button', { class: 'btn small', onclick: () => window.print() }, '🖨️ 列印計畫表'), h('button', { class: 'btn small', onclick: () => exportPlan(p) }, '匯出設定（貼回 tenant.js）'),
+        App.store.get('planOverride') ? h('button', { class: 'btn small ghost', onclick: () => { if (confirm('放棄本機的調整，回到企業設定檔的內容？')) { App.store.del('planOverride'); location.reload(); } } }, '還原為設定檔內容') : null),
+      h('div', { class: 'sheet' },
+        h('h2', {}, App.tenant.name), h('h3', {}, p.title + (p.docNo ? '（' + p.docNo + '）' : '')),
+        h('h4', {}, '一、訓練目標'), h('ol', {}, (p.goals || []).map((g) => h('li', {}, g))),
+        h('h4', {}, '二、課程與場次'),
+        h('table', { class: 'tbl plan' }, h('thead', {}, h('tr', {}, ['日期', '時間', '課程', '時數', '方式', '地點', '講師', '簽到碼', ''].map((x) => h('th', { class: x === '簽到碼' || x === '' ? 'noprint' : '' }, x)))),
+          h('tbody', {}, p.sessions.slice().sort((a, b) => a.date.localeCompare(b.date)).map((s) => h('tr', {},
+            h('td', {}, h('input', { type: 'date', value: s.date, onchange: (e) => { s.date = e.target.value; savePlan(year, p); App.render(); } })),
+            h('td', {}, edit(s, 'time', '14:00-17:00', '7.5em')), h('td', {}, itemTitle(s), s.note ? h('small', { class: 'muted' }, s.note) : null), h('td', {}, itemHours(s)),
+            h('td', {}, edit(s, 'mode', '實體／線上', '6em')), h('td', {}, edit(s, 'place', '地點')), h('td', {}, edit(s, 'instructor', '講師')),
+            h('td', { class: 'noprint' }, edit(s, 'code', '簽到碼', '6em')),
+            h('td', { class: 'noprint' }, h('button', { class: 'btn small ghost', title: '刪除場次', onclick: () => { if (confirm('刪除這個場次？')) { p.sessions.splice(p.sessions.indexOf(s), 1); savePlan(year, p); App.render(); } } }, '✕')))))),
+        h('p', { class: 'noprint' }, '新增場次：', sel, ' ', h('button', { class: 'btn small', onclick: () => {
+          const [k, id] = sel.value.split(':'), n = { id: 'S' + Date.now().toString(36).toUpperCase(), date: year + '-01-01', time: '14:00-17:00', mode: '實體', place: '', instructor: '', code: Math.random().toString(36).slice(2, 7).toUpperCase() };
+          n[k === 'c' ? 'courseId' : 'libId'] = id; p.sessions.push(n); savePlan(year, p); App.render(); } }, '＋ 加入')),
+        h('h4', {}, '三、法規與制度要求檢核'),
+        h('ul', { class: 'checks' },
+          h('li', { class: types.onboarding ? 'ok' : 'ng' }, '新進人員到職資安宣導（含政策、守則與保密切結書）：' + (types.onboarding ? '已排定' : '尚未排定')),
+          h('li', { class: types.annual ? 'ok' : 'ng' }, '年度資安宣導至少 1 次（每次 3 小時）：已排 ' + types.annual + ' 場'),
+          h('li', { class: proN >= 4 ? 'ok' : 'ng' }, '資安專業課程至少 4 門（每門 3 小時）：已排 ' + proN + ' 門'),
+          h('li', { class: 'ok' }, '所有課程均含課後測驗，簽到與成績留存紀錄')),
+        h('h4', {}, '四、核准'),
+        h('table', { class: 'tbl sign' }, h('tbody', {}, h('tr', {}, h('th', {}, '制訂'), h('td', {}, p.preparedBy || ''), h('th', {}, '核准（' + (p.approverRole || '主管') + '）'),
+          h('td', {}, p.approvedBy ? p.approvedBy + '　' + p.approvedDate : h('span', { class: 'muted' }, '尚未核准'))))),
+        h('p', { class: 'noprint' }, p.approvedBy ? h('button', { class: 'btn small ghost', onclick: () => { p.approvedBy = ''; p.approvedDate = ''; savePlan(year, p); App.render(); } }, '撤回核准（計畫有調整時）')
+          : h('button', { class: 'btn primary', onclick: () => { const n = prompt('核准人姓名（' + (p.approverRole || '主管') + '）：'); if (n && n.trim()) { p.approvedBy = n.trim(); p.approvedDate = App.ymd(); savePlan(year, p); App.addRecord('plan-approve', { doc: p.title, approver: n.trim() }); App.render(); } } }, '主管核准本計畫'))));
+  }
+  function exportPlan(p) {
+    const txt = '/* 貼到 tenants/' + App.tenantId + '/tenant.js 的 plans 內，取代 ' + year + ' 年的內容 */\n' + year + ': ' + JSON.stringify(p, null, 2) + '\n';
+    const ta = h('textarea', { class: 'code', readonly: true, rows: 16 }, txt);
+    App.dialog(h('div', { class: 'dialog-form wide' }, h('h2', {}, '匯出年度計畫設定'), h('p', { class: 'hint' }, '管理區的調整只存在你這台裝置。要讓所有學員看到，請把下面的內容交給網站維護者貼回企業設定檔（或請 Claude Code 代為更新）。'), ta,
+      h('div', { class: 'dialog-actions' }, h('button', { class: 'btn primary', onclick: () => { ta.select(); navigator.clipboard && navigator.clipboard.writeText(txt).then(() => App.toast('已複製')); } }, '複製'))), 'wide');
+  }
+
+  /* 場次簽到：QR Code 投影給學員掃描 */
+  function qrTab() {
+    const ses = App.sessions();
+    if (!ses.length) return h('p', { class: 'muted' }, '年度計畫還沒有場次。');
+    const today = App.ymd();
+    if (!sesPick || !ses.find((s) => s.id === sesPick)) sesPick = (ses.find((s) => s.date >= today) || ses[ses.length - 1]).id;
+    const s = ses.find((x) => x.id === sesPick);
+    const url = location.origin + location.pathname + '?t=' + App.tenantId + '#checkin/' + s.id + '/' + encodeURIComponent(s.code || '');
+    const qr = window.qrcode(0, 'M');
+    qr.addData(url); qr.make();
+    const list = allRecords().filter((r) => r.type === 'checkin' && r.sessionId === s.id);
+    return h('div', {}, h('p', { class: 'noprint' }, '場次 ', h('select', { onchange: (e) => { sesPick = e.target.value; App.render(); } }, ses.map((x) => h('option', { value: x.id, selected: x.id === sesPick }, x.date + ' ' + itemTitle(x))))),
+      h('div', { class: 'qrbox' }, h('div', { class: 'qr', html: qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true }) }),
+        h('div', {}, h('h2', {}, itemTitle(s)), h('p', {}, s.date + ' ' + (s.time || '') + '｜' + s.mode + '｜' + (s.place || '')), h('p', { class: 'code-big' }, '簽到碼　', h('b', {}, s.code || '')),
+          h('p', {}, '① 手機掃描 QR Code　② 填姓名與員工編號　③ 按「我要簽到」'), h('p', { class: 'muted small' }, url))),
+      h('h3', {}, '已簽到（' + list.length + '）', remote ? '' : h('small', { class: 'muted' }, '　目前只看得到這台裝置的紀錄；載入後端紀錄請到「訓練紀錄」分頁')),
+      list.length ? h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['時間', '姓名', '員工編號', '部門'].map((x) => h('th', {}, x)))), h('tbody', {}, list.map((r) => h('tr', {}, h('td', {}, App.fmtTime(r.ts)), h('td', {}, r.name), h('td', {}, r.empId), h('td', {}, r.dept))))) : h('p', { class: 'muted' }, '還沒有人簽到。'));
+  }
+
+  /* 訓練紀錄 */
+  const allRecords = () => remote || App.records();
+  async function loadRemote() {
+    const url = App.tenant.backend && App.tenant.backend.url;
+    const key = prompt('請輸入紀錄後端的管理金鑰（部署 Apps Script 時設定的 ADMIN_KEY）：');
+    if (!key) return;
+    try {
+      const out = await (await fetch(url + (url.includes('?') ? '&' : '?') + 'action=list&tenant=' + encodeURIComponent(App.tenantId) + '&key=' + encodeURIComponent(key))).json();
+      if (!out.ok) throw new Error(out.error || '後端拒絕');
+      remote = out.records.map((r) => Object.assign({}, r, { ts: +r.ts, pass: r.pass === true || r.pass === 'true', score: r.score === '' ? undefined : +r.score }));
+      App.toast('已載入 ' + remote.length + ' 筆後端紀錄');
+    } catch (e) { App.toast('載入失敗：' + e.message, 'err'); }
+    App.render();
+  }
+  function recTab() {
+    const recs = allRecords(), hasBackend = !!(App.tenant.backend && App.tenant.backend.url);
+    const courses = App.courses();
+    /* 每門課、每位學員一列：簽到、最高分、是否完訓 */
+    const report = (c) => {
+      const by = new Map();
+      recs.filter((r) => r.courseId === c.id && r.empId).forEach((r) => {
+        const x = by.get(r.empId) || { name: r.name, empId: r.empId, dept: r.dept, checkin: null, mode: '', score: null, pass: false, tries: 0 };
+        if (r.type === 'checkin' && (!x.checkin || r.ts < x.checkin)) { x.checkin = r.ts; x.mode = r.mode; }
+        if (r.type === 'quiz') { x.tries += 1; if (x.score === null || r.score > x.score) x.score = r.score; if (r.pass) x.pass = true; }
+        by.set(r.empId, x);
+      });
+      return [...by.values()].sort((a, b) => a.empId.localeCompare(b.empId));
+    };
+    const signed = (type) => new Set(recs.filter((r) => r.type === type).map((r) => r.empId));
+    const nda = signed('nda'), ack = signed('ack');
+    return h('div', {},
+      h('div', { class: 'noprint toolbar' },
+        hasBackend ? h('button', { class: 'btn small primary', onclick: loadRemote }, remote ? '↻ 重新載入後端紀錄' : '載入全公司紀錄（後端）') : h('span', { class: 'pill' }, '未設定紀錄後端：只看得到這台裝置的紀錄'),
+        h('button', { class: 'btn small', onclick: () => App.downloadCsv(recs, App.tenantId + '_訓練紀錄_' + App.ymd() + '.csv') }, '匯出全部紀錄（CSV）'), h('button', { class: 'btn small', onclick: () => window.print() }, '🖨️ 列印簽到暨測驗紀錄表')),
+      hasBackend ? null : h('p', { class: 'hint' }, '要彙整全公司的簽到與成績，請依 backend/README.md 部署 Google 試算表後端，並把網址填入企業設定檔的 backend.url。'),
+      courses.map((c) => { const rows = report(c); return h('div', { class: 'sheet' }, h('h3', {}, c.emoji + ' ' + c.title + '　教育訓練簽到暨測驗紀錄表'),
+        h('p', { class: 'muted' }, App.tenant.name + '｜' + c.year + ' 年度｜' + App.TYPE[c.type].name + '｜' + c.hours + ' 小時｜應到人數請對照人事名冊'),
+        rows.length ? h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['員工編號', '姓名', '部門', '簽到時間', '方式', '測驗最高分', '次數', '結果'].concat(c.type === 'onboarding' ? ['守則簽收', '保密切結書'] : []).map((x) => h('th', {}, x)))),
+          h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, r.empId), h('td', {}, r.name), h('td', {}, r.dept), h('td', {}, r.checkin ? App.fmtTime(r.checkin) : '—'), h('td', {}, r.mode || ''), h('td', {}, r.score === null ? '—' : r.score), h('td', {}, r.tries || ''),
+            h('td', {}, r.pass && r.checkin ? '✅ 完訓' : r.pass ? '測驗及格' : '未完成'), c.type === 'onboarding' ? [h('td', {}, ack.has(r.empId) ? '✅' : '—'), h('td', {}, nda.has(r.empId) ? '✅' : '—')] : null)))) : h('p', { class: 'muted' }, '尚無紀錄。')); }));
+  }
+
+  /* 企業設定與上架狀態 */
+  function setTab() {
+    const t = App.tenant, r = t.rules || {}, topics = Object.keys(r.topics || {});
+    const ALL = ['basic', 'info', 'account', 'endpoint', 'mail', 'physical', 'remote', 'ip', 'leave', 'violation'];
+    return h('div', {},
+      h('div', { class: 'card' }, h('h3', {}, '🏢 目前企業：' + t.name), h('table', { class: 'tbl' }, h('tbody', {},
+        [['企業代號（網址 ?t=）', t.id], ['資訊安全政策', t.policy ? (t.policy.docNo || '') + ' ' + (t.policy.version || '') + '｜' + (t.policy.statement || '').slice(0, 40) + '…' : '未設定'],
+          ['員工資安守則', r.title ? (r.docNo || '') + ' ' + r.title + ' ' + (r.version || '') + '｜' + topics.length + ' / 10 個主題' + (topics.length < 10 ? '（未對應：' + ALL.filter((k) => !topics.includes(k)).join('、') + '）' : '') : '未設定'],
+          ['通報窗口', App.fill('{{contact}}')], ['保密切結書', (t.nda && ((t.nda.docNo || '') + ' ' + t.nda.title)) || '未設定'],
+          ['紀錄後端', t.backend && t.backend.url ? '已設定（Google 試算表）' : '未設定：紀錄只存在各學員的瀏覽器']].map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))))),
+        h('p', { class: 'hint' }, '更換政策與守則：把企業的 Word 檔交給 Claude Code，執行 /tenant-new（或 python3 tools/import_tenant.py），就會產生 tenants/<代號>/ 的設定檔。課程內容不用改，黑板會自動顯示該企業的條文。')),
+      h('div', { class: 'card' }, h('h3', {}, '📦 已上架課程'), h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['代號', '課程', '類別', '時數', '單元', '台詞', '題庫', '語音'].map((x) => h('th', {}, x)))),
+        h('tbody', {}, App.courses().map((c) => h('tr', {}, h('td', {}, c.id), h('td', {}, h('a', { href: '#course/' + c.id }, c.title)), h('td', {}, App.TYPE[c.type].name), h('td', {}, c.hours), h('td', {}, c.units), h('td', {}, c.lines), h('td', {}, c.questions), h('td', {}, c.voiced ? '🔊' : '瀏覽器語音'))))),
+        h('p', { class: 'hint' }, '新增課程：在 Claude Code 輸入 /course-topics 取得當年度熱門主題建議，確認後輸入 /course-build 產生教材、題庫與語音並自動上架。')));
+  }
+
+  App.route(/^admin$/, () => {
+    if (!unlocked()) return gate();
+    const TABS = [['plan', '📅 年度計畫'], ['qr', '✍️ 場次簽到'], ['rec', '📊 訓練紀錄'], ['set', '⚙️ 企業與課程']];
+    return h('div', { class: 'page admin' }, h('h1', { class: 'ptitle noprint' }, '🏛️ 里長辦公室', h('small', {}, App.tenant.short + '｜訓練管理')),
+      h('div', { class: 'tabs noprint' }, TABS.map(([k, n]) => h('button', { class: 'tab' + (tab === k ? ' on' : ''), onclick: () => { tab = k; App.render(); } }, n))),
+      { plan: planTab, qr: qrTab, rec: recTab, set: setTab }[tab]());
+  });
+})();
