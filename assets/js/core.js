@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const App = (window.App = {});
-  const VER = '20261210r';
+  const VER = '20261210s';
 
   /* ---------- DOM ---------- */
   App.h = function h(tag, attrs, ...kids) {
@@ -79,6 +79,7 @@
     return id;
   })();
   App.tenant = null;
+  App.DEMO_TENANTS = ['demo', 'seaside'];   /* 只有示範企業之間可以互相切換；正式企業的頁面不列出其他企業 */
   App.loadTenant = async function () {
     const base = 'tenants/' + App.tenantId + '/';
     await App.loadScript(base + 'tenant.js');
@@ -191,7 +192,7 @@
   /* 清掉這台裝置上屬於使用者的資料（登入、登出、換人時） */
   App.wipeUser = function () {
     const pre = App.store.key('');
-    const keep = /^(planOverride|plansRemote|docsRemote|beVer|authOn|roster)$/;
+    const keep = /^(planOverride|plansRemote|docsRemote|beVer|authOn|roster|targets)$/;
     try { Object.keys(localStorage).filter((k) => k.startsWith(pre) && !keep.test(k.slice(pre.length))).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* 略過 */ }
     Object.keys(guestProg).forEach((k) => delete guestProg[k]);
   };
@@ -559,7 +560,8 @@
     App.$('#top').replaceChildren(
       h('a', { class: 'brand', href: '#home' }, h('span', { class: 'lantern' }, '🎓'), h('span', {}, h('b', {}, '資安學堂'), h('small', {}, t ? t.logo + ' ' + t.short + '｜資安教育訓練' : ''))),
       h('nav', { class: 'nav', 'aria-label': '主選單' }, NAV.map(([r, e, n]) => h('a', { href: '#' + r, class: cur === r ? 'on' : null, 'aria-current': cur === r ? 'page' : null }, h('i', {}, e), h('span', {}, n)))),
-      h('a', { class: 'me-chip', href: '#me', title: '我的學習護照' }, h('span', { class: 'fire' }, '🔥' + (g.streak || 0)), h('span', { class: 'xp' }, '⭐' + g.xp), h('span', { class: 'nm' }, me ? me.name : App.authOn() ? '訪客｜登入' : '訪客')));
+      h('a', { class: 'me-chip', href: '#me', title: '我的學習護照' }, h('span', { class: 'fire' }, '🔥' + (g.streak || 0)), h('span', { class: 'xp' }, '⭐' + g.xp), h('span', { class: 'nm' }, me ? me.name : App.authOn() ? '訪客｜登入' : '訪客')),
+      App.authOn() && App.session() ? h('button', { type: 'button', class: 'logout-btn', title: '登出', onclick: () => App.confirm('要登出嗎？這台裝置上的個人紀錄會清除（公司後端的紀錄不受影響）。', '登出').then((ok) => ok && App.logout()) }, '登出') : null);
   };
   App.renderFoot = function () {
     const t = App.tenant;
@@ -567,7 +569,7 @@
       h('p', {}, '創意規劃：', h('a', { href: 'https://www.123hi.org/', target: '_blank', rel: 'noopener' }, 'Allan Lo 顧問'), '｜角色：Allan 顧問與 AI 小助手阿拉蕾｜課程內容由 AI 依公開資安情資與法規生成，經顧問審閱'),
       App.backendUrl() ? h('p', {}, '本平台會記錄上課紀錄與連線 IP、地區，供 ' + t.short + ' 的訓練管理使用。') : null,
       h('p', {}, t ? '目前企業：' + t.name + '　' : '', h('a', { href: '#admin' }, '⚙️ 訓練管理（承辦人／講師）'),
-        (window.TENANT_LIST || []).length > 1 ? h('span', {}, '　切換示範企業：', (window.TENANT_LIST || []).map((id) => h('a', { href: '?t=' + id + '#home', class: 'tswitch' + (id === App.tenantId ? ' on' : '') }, id))) : null));
+        App.DEMO_TENANTS.includes(App.tenantId) ? h('span', {}, '　切換示範企業：', App.DEMO_TENANTS.filter((id) => (window.TENANT_LIST || []).includes(id)).map((id) => h('a', { href: '?t=' + id + '#home', class: 'tswitch' + (id === App.tenantId ? ' on' : '') }, id))) : null));
   };
 
   App.start = async function () {

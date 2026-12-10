@@ -197,6 +197,7 @@
       /* 員工名冊（後端第 3 版起）：舊版後端沒有這個功能，回覆裡不會有 roster */
       const ro = await (await fetch(url + (url.includes('?') ? '&' : '?') + 'action=roster&tenant=' + encodeURIComponent(App.tenantId) + '&key=' + encodeURIComponent(key))).json().catch(() => ({}));
       rosterRemote = Array.isArray(ro.roster) ? 'ok' : 'old';
+      if (ro.targets && typeof ro.targets === 'object') targetsMem = ro.targets;
       if (Array.isArray(ro.roster)) setRoster(ro.roster.map(cleanPerson).filter((x) => x.empId));
       App.toast('已載入 ' + remote.length + ' 筆後端紀錄' + (Array.isArray(ro.roster) ? '、名冊 ' + ro.roster.length + ' 人' : ''));
     } catch (e) { if (/金鑰/.test(e.message)) sessionStorage.removeItem(keyName()); App.toast('載入失敗：' + e.message, 'err'); }
@@ -247,7 +248,11 @@
           ['員工資安守則', r.title ? (r.docNo || '') + ' ' + r.title + ' ' + (r.version || '') + '｜' + topics.length + ' / 10 個主題' + (topics.length < 10 ? '（未對應：' + ALL.filter((k) => !topics.includes(k)).join('、') + '）' : '') : '未設定'],
           ['通報窗口', App.fill('{{contact}}')], ['保密切結書', (t.nda && ((t.nda.docNo || '') + ' ' + t.nda.title)) || '未設定'],
           ['紀錄後端', t.backend && t.backend.url ? '已設定（Google 試算表）：訓練紀錄會彙整，年度計畫的修改對所有人生效' : '未設定：紀錄與年度計畫的修改只存在各自的瀏覽器']].map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))))),
-        h('p', { class: 'hint' }, '更換政策與守則：把企業的 Word 檔交給 Claude Code，執行 /tenant-new（或 python3 tools/import_tenant.py），就會產生 tenants/<代號>/ 的設定檔。課程內容不用改，黑板會自動顯示該企業的條文。')),
+        h('p', {}, h('b', {}, '本公司的專屬網址：'), h('code', { class: 'code', style: { display: 'block', wordBreak: 'break-all' } }, location.origin + location.pathname.replace(/index\.html$/, '') + '?t=' + t.id),
+          h('button', { class: 'btn small', onclick: async () => { try { await navigator.clipboard.writeText(location.origin + location.pathname.replace(/index\.html$/, '') + '?t=' + t.id); App.toast('已複製網址'); } catch (e) { App.toast('請手動複製上面的網址'); } } }, '📋 複製網址')),
+        h('ul', { class: 'hint' }, h('li', {}, '每家企業有自己的網址（結尾的 ?t=企業代號 決定是哪一家）、自己的管理進入碼、自己的 Google 試算表與金鑰；同仁用這個網址進來，看到的就是本公司的政策、年度計畫與名單。'),
+          h('li', {}, '政策與守則、年度計畫、員工名單、應訓名單：由本公司承辦人在這個管理區自行設定。'),
+          h('li', {}, '公司名稱、通報窗口、保密切結書、管理進入碼與後端網址：寫在平台的企業設定檔，由平台維護者（Allan 顧問）設定。新增一家企業也是由平台維護者建立。'))),
       h('div', { class: 'card' }, h('h3', {}, '📦 已上架課程'), h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['代號', '課程', '類別', '時數', '單元', '台詞', '題庫', '語音', '簡介／通知'].map((x) => h('th', {}, x)))),
         h('tbody', {}, App.courses().map((c) => h('tr', {}, h('td', {}, c.id), h('td', {}, h('a', { href: '#course/' + c.id }, c.title)), h('td', {}, App.TYPE[c.type].name), h('td', {}, c.hours), h('td', {}, c.units), h('td', {}, c.lines), h('td', {}, c.questions), h('td', {}, c.voiced ? '🔊' : '瀏覽器語音'), h('td', {}, App.shareButton(c)))))),
         h('p', { class: 'hint' }, '新增課程：在 Claude Code 輸入 /course-topics 取得當年度熱門主題建議，確認後輸入 /course-build 產生教材、題庫與語音並自動上架。')));
@@ -259,6 +264,39 @@
   const cleanPerson = (x) => ({ empId: nid(x.empId), name: String(x.name || '').trim(), dept: String(x.dept || '').trim(), group: String(x.group || '').trim(), email: String(x.email || '').trim() });
   const roster = () => (App.backendUrl() ? rosterMem || [] : App.store.get('roster', []));
   const setRoster = (list) => { if (App.backendUrl()) { rosterMem = list; App.store.del('roster'); } else App.store.set('roster', list); };
+  /* 各課程的應訓名單：沒有指定時依類別（年度宣導＝全體；專業課程＝資訊與資安人員；新進人員課程＝新進人員） */
+  let targetsMem = null;
+  const targets = () => (App.backendUrl() ? targetsMem || {} : App.store.get('targets', {}));
+  async function saveTarget(courseId, ids) {
+    if (!App.backendUrl()) { const m = App.store.get('targets', {}); if (ids) m[courseId] = ids; else delete m[courseId]; App.store.set('targets', m); return; }
+    const key = await adminKey();
+    if (!key) throw new Error('需要管理金鑰');
+    const out = await App.post({ action: 'saveDoc', key, name: 'target:' + courseId, doc: ids ? { ids } : null });
+    if (!out || !out.ok) { if (out && /金鑰/.test(out.error || '')) sessionStorage.removeItem(keyName()); throw new Error((out && out.error === 'bad request' ? '後端是舊版，請更新 Apps Script' : out && out.error) || '後端拒絕'); }
+    if (!(+out.version >= 6)) throw new Error('後端是舊版，請更新 Apps Script');
+    targetsMem = targetsMem || {}; if (ids) targetsMem[courseId] = ids; else delete targetsMem[courseId];
+  }
+  const defaultTarget = (c, ros) => (c.type === 'annual' ? ros : c.type === 'pro' ? ros.filter(isPro) : ros.filter(isNew));
+  const targetOf = (c, ros) => { const ex = targets()[c.id]; if (!Array.isArray(ex)) return defaultTarget(c, ros); const s = new Set(ex.map(nid)); return ros.filter((x) => s.has(x.empId)); };
+  function targetDialog(c) {
+    const ros = roster(), explicit = Array.isArray(targets()[c.id]), sel = new Set(targetOf(c, ros).map((x) => x.empId));
+    const DEF = { annual: '全體員工', pro: '類別含「資訊」或「資安」的人', onboarding: '類別含「新進」的人' }[c.type];
+    const q = h('input', { placeholder: '用代號、姓名、部門或類別篩選', maxlength: 40 }), box = h('div', { class: 'picklist' }), info = h('p', { class: 'hint' }), save = h('button', { class: 'btn primary' }, '儲存應訓名單');
+    const shown = () => { const k = q.value.trim().toLowerCase(); return k ? ros.filter((x) => [x.empId, x.name, x.dept, x.group].join(' ').toLowerCase().includes(k)) : ros; };
+    const count = () => { info.classList.remove('err'); info.textContent = '已選 ' + sel.size + ' 人／名單共 ' + ros.length + ' 人'; };
+    const paint = () => { box.replaceChildren(...shown().map((x) => h('label', {}, h('input', { type: 'checkbox', checked: sel.has(x.empId), onchange: (e) => { if (e.target.checked) sel.add(x.empId); else sel.delete(x.empId); count(); } }),
+      h('b', {}, x.empId), ' ' + x.name, h('small', {}, [x.dept, x.group].filter(Boolean).join('｜'))))); count(); };
+    q.addEventListener('input', paint);
+    const all = (on) => { shown().forEach((x) => (on ? sel.add(x.empId) : sel.delete(x.empId))); paint(); };
+    const run = async (ids, done) => { save.disabled = true; try { await saveTarget(c.id, ids); dlg.close(); App.render(); App.toast(done); } catch (e) { info.textContent = '儲存失敗：' + e.message; info.classList.add('err'); save.disabled = false; } };
+    const dlg = App.dialog(h('form', { class: 'dialog-form', onsubmit: (e) => { e.preventDefault(); if (!sel.size) { info.textContent = '至少要勾選一位；如果這門課不指定對象，請按「改回預設」。'; info.classList.add('err'); return; } run([...sel], '已儲存「' + c.title + '」的應訓名單 ' + sel.size + ' 人'); } },
+      h('h2', {}, '🎯 應訓名單｜' + c.title),
+      h('p', {}, explicit ? '目前是指定名單。' : '目前是預設：' + DEF + '。', '勾選這門課要上的同仁，統計的應訓人數、完訓率與未完訓名單都會以這份名單為準。'),
+      h('p', {}, q), h('p', { class: 'noprint' }, h('button', { type: 'button', class: 'btn small', onclick: () => all(true) }, '全選（篩選結果）'), ' ', h('button', { type: 'button', class: 'btn small', onclick: () => all(false) }, '全部取消（篩選結果）')),
+      box, info,
+      h('div', { class: 'dialog-actions' }, save, explicit ? h('button', { type: 'button', class: 'btn', onclick: () => run(null, '已改回預設') }, '改回預設（' + DEF + '）') : null, h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, '取消'))), 'wide');
+    paint();
+  }
   const isPro = (x) => /資訊|資安|IT|MIS|專業/i.test(x.group), isNew = (x) => /新進|新人/.test(x.group);
   const csvDown = (rows, name) => { const txt = '﻿' + rows.map((a) => a.map((v) => { let s = String(v === null || v === undefined ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }).join(',')).join('\r\n');
     const a = h('a', { href: URL.createObjectURL(new Blob([txt], { type: 'text/csv' })), download: name }); document.body.append(a); a.click(); a.remove(); };
@@ -334,7 +372,11 @@
     const years = [...new Set(App.courses().map((c) => String(c.year)))].sort();
     if (!statYear || !years.includes(statYear)) statYear = years.includes(String(App.now().getFullYear())) ? String(App.now().getFullYear()) : years.find((y) => +y > App.now().getFullYear()) || years[years.length - 1];
     const courses = App.courses().filter((c) => String(c.year) === statYear), ids = new Set(courses.map((c) => c.id));
-    const plan = plans()[statYear], tg = hasRos ? { annual: ros.length, pro: ros.filter(isPro).length, onboarding: ros.filter(isNew).length } : (plan && plan.targets) || {};   /* 有名冊時，應訓人數以名冊為準 */
+    const plan = plans()[statYear], tgts = new Map(courses.map((c) => [c.id, hasRos ? targetOf(c, ros) : []]));
+    /* 每類課程：誰要上、要上哪幾門（依各課程的應訓名單） */
+    const reqOf = (type) => { const m = new Map(); courses.filter((c) => c.type === type).forEach((c) => tgts.get(c.id).forEach((x) => { const a = m.get(x.empId) || { x, cs: [] }; a.cs.push(c); m.set(x.empId, a); })); return m; };
+    const rA = reqOf('annual'), rP = reqOf('pro'), rN = reqOf('onboarding');
+    const tg = hasRos ? { annual: rA.size, pro: rP.size, onboarding: rN.size } : (plan && plan.targets) || {};   /* 有名冊時，應訓人數以各課程的應訓名單為準 */
     const pct = (n, d) => (d ? Math.round((n / d) * 100) : null);
     const rate = (n, d) => { const v = pct(n, d); return v === null ? h('span', { class: 'muted' }, '—') : h('span', { class: 'ratebar' }, h('span', { class: 'bar' }, h('i', { style: { width: Math.min(v, 100) + '%' } })), h('b', {}, v + '%')); };
     /* 每門課、每位學員：是否簽到、最高分、次數、是否及格 */
@@ -355,7 +397,10 @@
     const rows = courses.map(row);
     const doneSet = (type) => { const cnt = new Map(); courses.filter((c) => c.type === type).forEach((c) => (per.get(c.id) || new Map()).forEach((x, id) => { if (x.pass && x.checkin) cnt.set(id, (cnt.get(id) || 0) + 1); })); return cnt; };
     const dA = doneSet('annual'), dP = doneSet('pro'), dN = doneSet('onboarding');
-    const pro4 = [...dP.values()].filter((n) => n >= 4).length;
+    const isDone = (c, id) => { const s = (per.get(c.id) || new Map()).get(id); return !!(s && s.pass && s.checkin); };
+    const doneIn = (a) => a.cs.filter((c) => isDone(c, a.x.empId)).length, need = (a) => Math.min(4, a.cs.length);
+    const okA = [...rA.values()].filter((a) => doneIn(a) >= 1).length, okP = [...rP.values()].filter((a) => doneIn(a) >= need(a)).length, okN = [...rN.values()].filter((a) => doneIn(a) >= 1).length;
+    const pro4 = hasRos ? okP : [...dP.values()].filter((n) => n >= 4).length;
     const uniq = (type) => new Set(recs.filter((r) => r.type === type).map((r) => r.empId)).size;
     const target = (k, label) => h('label', {}, label + ' ', h('input', { type: 'number', min: 0, max: 99999, value: tg[k] || '', placeholder: '人數', style: { width: '6em' }, disabled: !plan,
       onchange: (e) => { plan.targets = Object.assign({}, plan.targets, { [k]: Math.max(0, parseInt(e.target.value, 10) || 0) }); savePlan(statYear, plan); App.render(); } }));
@@ -375,10 +420,11 @@
     const best = (type, id) => { let b = null; courses.filter((c) => c.type === type).forEach((c) => { const x = (per.get(c.id) || new Map()).get(id); if (x && (!b || (x.tries && !b.tries))) b = x; }); return b; };
     const signed = (type) => new Set(recs.filter((r) => r.type === type).map((r) => r.empId));
     const ackS = signed('ack'), ndaS = signed('nda'), proList = courses.filter((c) => c.type === 'pro');
+    const bestIn = (a) => { let b = null; a.cs.forEach((c) => { const x = (per.get(c.id) || new Map()).get(a.x.empId); if (x && (!b || (x.tries && !b.tries))) b = x; }); return b; };
     const todo = !hasRos ? [] : [
-      { k: 'annual', name: '年度資安宣導', list: courses.some((c) => c.type === 'annual') ? ros.filter((x) => !dA.has(x.empId)).map((x) => [x, stOf(best('annual', x.empId))]) : null },
-      { k: 'pro', name: '資安專業課程（4 門）', list: proList.length ? ros.filter(isPro).filter((x) => (dP.get(x.empId) || 0) < Math.min(4, proList.length)).map((x) => [x, '已完訓 ' + (dP.get(x.empId) || 0) + ' 門；未完訓：' + proList.filter((c) => { const s = (per.get(c.id) || new Map()).get(x.empId); return !(s && s.pass && s.checkin); }).map((c) => c.title).join('、')]) : null },
-      { k: 'onboarding', name: '新進人員課程', list: courses.some((c) => c.type === 'onboarding') ? ros.filter(isNew).filter((x) => !dN.has(x.empId) || !ackS.has(x.empId) || !ndaS.has(x.empId)).map((x) => [x, [dN.has(x.empId) ? '' : '課程' + stOf(best('onboarding', x.empId)), ackS.has(x.empId) ? '' : '守則未簽收', ndaS.has(x.empId) ? '' : '保密切結書未簽署'].filter(Boolean).join('；')]) : null }
+      { k: 'annual', name: '年度資安宣導', list: courses.some((c) => c.type === 'annual') ? [...rA.values()].filter((a) => doneIn(a) < 1).map((a) => [a.x, stOf(bestIn(a))]) : null },
+      { k: 'pro', name: '資安專業課程', list: proList.length ? [...rP.values()].filter((a) => doneIn(a) < need(a)).map((a) => [a.x, '已完訓 ' + doneIn(a) + ' 門（應完訓 ' + need(a) + ' 門）；未完訓：' + a.cs.filter((c) => !isDone(c, a.x.empId)).map((c) => c.title).join('、')]) : null },
+      { k: 'onboarding', name: '新進人員課程', list: courses.some((c) => c.type === 'onboarding') ? [...rN.values()].filter((a) => doneIn(a) < 1 || !ackS.has(a.x.empId) || !ndaS.has(a.x.empId)).map((a) => [a.x, [doneIn(a) >= 1 ? '' : '課程' + stOf(bestIn(a)), ackS.has(a.x.empId) ? '' : '守則未簽收', ndaS.has(a.x.empId) ? '' : '保密切結書未簽署'].filter(Boolean).join('；')]) : null }
     ].filter((g) => g.list);
     const inRos = new Set(ros.map((x) => x.empId)), strangers = hasRos ? [...people.entries()].filter(([id]) => !inRos.has(id)) : [];
     const dl = csvDown;
@@ -399,19 +445,21 @@
       h('div', { class: 'sheet' },
         h('h2', {}, App.tenant.name), h('h3', {}, statYear + ' 年度資安教育訓練統計'),
         h('p', { class: 'muted', style: { textAlign: 'center' } }, '統計時間 ' + App.fmtTime(Date.now()) + '｜資料來源：' + (remote ? '紀錄後端（全公司 ' + remote.length + ' 筆紀錄）' : '這台裝置的紀錄')),
-        hasRos ? h('p', { class: 'targets' }, h('b', {}, '應訓人數（依員工名冊）：'), '全體員工 ' + tg.annual + ' 人', '資訊與資安人員 ' + tg.pro + ' 人', '本年度新進人員 ' + tg.onboarding + ' 人') :
+        hasRos ? h('p', { class: 'targets' }, h('b', {}, '應訓人數（依各課程的應訓名單）：'), '年度宣導 ' + tg.annual + ' 人', '專業課程 ' + tg.pro + ' 人', '新進人員課程 ' + tg.onboarding + ' 人') :
         h('p', { class: 'targets noprint' }, h('b', {}, '應訓人數：'), target('annual', '全體員工'), target('pro', '資訊與資安人員'), target('onboarding', '本年度新進人員'),
           plan ? h('small', { class: 'muted' }, '填了才會算完成率；匯入員工名冊後會改用名冊人數，並列出未完訓名單。') : h('small', { class: 'muted' }, '這個年度還沒有年度計畫，請先到「年度計畫」新增。')),
         h('div', { class: 'kpis' },
           kpi('👥', '參訓人數', people.size, '有簽到或測驗紀錄的人'),
-          kpi('📣', '年度宣導完訓', dA.size, tg.annual ? '應訓 ' + tg.annual + ' 人' : '人', tg.annual),
-          kpi('🛡️', '完成 4 門專業課程', pro4, tg.pro ? '應訓 ' + tg.pro + ' 人' : '人（至少完成 1 門：' + dP.size + ' 人）', tg.pro),
-          kpi('🎒', '新進人員完訓', dN.size, tg.onboarding ? '應訓 ' + tg.onboarding + ' 人' : '人', tg.onboarding)),
+          kpi('📣', '年度宣導完訓', hasRos ? okA : dA.size, tg.annual ? '應訓 ' + tg.annual + ' 人' : '人', tg.annual),
+          kpi('🛡️', hasRos ? '完成應訓的專業課程' : '完成 4 門專業課程', pro4, tg.pro ? '應訓 ' + tg.pro + ' 人' : '人（至少完成 1 門：' + dP.size + ' 人）', tg.pro),
+          kpi('🎒', '新進人員完訓', hasRos ? okN : dN.size, tg.onboarding ? '應訓 ' + tg.onboarding + ' 人' : '人', tg.onboarding)),
         h('h4', {}, '一、各課程統計'),
-        h('table', { class: 'tbl stat' }, th(['課程', '類別', '參訓', '實體簽到', '線上', '受測', '及格', '及格率', '平均最高分', '平均作答次數', '完訓', '完訓率']),
+        h('table', { class: 'tbl stat' }, th(['課程', '類別', '參訓', '實體簽到', '線上', '受測', '及格', '及格率', '平均最高分', '平均作答次數', '完訓', '應訓', '完訓率']),
           h('tbody', {}, rows.map((r) => { const d = tg[r.c.type]; return h('tr', {}, h('td', {}, r.c.emoji + ' ' + r.c.title), h('td', {}, App.TYPE[r.c.type].name), h('td', {}, r.joined), h('td', {}, r.onsite), h('td', {}, r.online), h('td', {}, r.tested), h('td', {}, r.passed),
-            h('td', {}, rate(r.passed, r.tested)), h('td', {}, num(r.avg)), h('td', {}, num(r.tries)), h('td', {}, r.done), h('td', {}, rate(r.done, d))); }))),
-        h('p', { class: 'hint' }, '參訓：有簽到或測驗紀錄的人數。及格率＝及格人數÷受測人數。完訓：有簽到（或線上上課）紀錄且測驗及格。完訓率＝完訓人數÷該類課程的應訓人數。同一人多次作答只算一人，分數取最高分。'),
+            h('td', {}, rate(r.passed, r.tested)), h('td', {}, num(r.avg)), h('td', {}, num(r.tries)), h('td', {}, r.done),
+            h('td', {}, hasRos ? [tgts.get(r.c.id).length + ' 人', Array.isArray(targets()[r.c.id]) ? h('small', { class: 'muted' }, '（指定）') : null, ' ', h('button', { class: 'btn small noprint', onclick: () => targetDialog(r.c) }, '🎯 設定')] : num(d)),
+            h('td', {}, hasRos ? rate(tgts.get(r.c.id).filter((x) => isDone(r.c, x.empId)).length, tgts.get(r.c.id).length) : rate(r.done, d))); }))),
+        h('p', { class: 'hint' }, '參訓：有簽到或測驗紀錄的人數。及格率＝及格人數÷受測人數。完訓：有簽到（或線上上課）紀錄且測驗及格。應訓：這門課的應訓名單人數，按「🎯 設定」可指定誰要上；沒指定時依類別（年度宣導＝全體、專業課程＝資訊與資安人員、新進人員課程＝新進人員）。完訓率＝應訓名單中已完訓的人數÷應訓人數。同一人多次作答只算一人，分數取最高分。'),
         h('h4', {}, '二、新進人員簽署情形'),
         h('table', { class: 'tbl stat' }, th(['新進人員課程完訓', '員工資安守則簽收', '保密切結書簽署']), h('tbody', {}, h('tr', {}, h('td', {}, dN.size + ' 人'), h('td', {}, uniq('ack') + ' 人'), h('td', {}, uniq('nda') + ' 人')))),
         h('p', { class: 'hint' }, '守則簽收與保密切結書為累計人數，不分年度。'),
@@ -444,7 +492,7 @@
             h('table', { class: 'tbl' }, th(['時間', '課程', '單元', 'IP', '連線地區']), h('tbody', {}, guests.slice(0, 50).map((r) => h('tr', {}, h('td', {}, App.fmtTime(r.ts)), h('td', {}, (App.courseMeta(r.courseId) || {}).title || r.courseId || ''), h('td', {}, r.unit || ''), h('td', {}, r.ip || ''), h('td', {}, r.region || '')))))))
           : h('p', { class: 'muted' }, '尚無訪客瀏覽紀錄。')) : null,
         auth || guests.length ? h('p', { class: 'hint' }, 'IP 與地區是訪客的瀏覽器查詢後回報的，可能因 VPN、公司出口或行動網路而與實際所在地不同，也可能查不到；僅供參考，不能當作身分證明。') : null,
-        hasRos ? h('p', { class: 'hint' }, '比對依據是員工編號（不分大小寫）。年度宣導：名冊上所有人；專業課程：類別含「資訊」或「資安」的人，需完訓 4 門；新進人員：類別含「新進」的人，需完成課程、守則簽收與保密切結書。') : null));
+        hasRos ? h('p', { class: 'hint' }, '比對依據是員工代號（不分大小寫）。誰要上哪門課，以上方「一、各課程統計」每門課的應訓名單為準。年度宣導：完訓任一門應訓的課；專業課程：完訓自己應訓的課（超過 4 門時以 4 門計）；新進人員：完成課程、守則簽收與保密切結書。') : null));
   }
 
   /* 政策與守則：承辦人在這裡設定，存到公司的後端；沒設定時用預設內容 */

@@ -1,16 +1,17 @@
 /**
- * 資安學堂｜紀錄後端（Google Apps Script + Google 試算表）第 5 版
+ * 資安學堂｜紀錄後端（Google Apps Script + Google 試算表）第 6 版
  *
  * - records 工作表：簽到、測驗、簽收、簽署、完訓與瀏覽紀錄。員工登入後送出的紀錄標為 employee（姓名與部門以名冊為準）；
  *   沒登入的是 guest（訪客），只會有瀏覽紀錄，不列入員工統計。每筆都帶連線 IP 與地區（由瀏覽器查詢後回報）。
  * - roster 工作表：員工名冊。由承辦人在管理區批次上傳；讀寫都需要金鑰。員工以名冊上的員工代號登入，不需要密碼。
  * - plans 工作表：年度訓練計畫。任何人可讀取，寫入需要金鑰。
+ * - docs 工作表也保存各課程的應訓名單（target:<課程代號>），這部分含員工代號，讀寫都需要金鑰。
  * - docs 工作表：承辦人在管理區設定的資訊安全政策與員工資安守則。任何人可讀取，寫入需要金鑰；沒有設定時網站用預設內容。
  *
  * 部署步驟見 backend/README.md。每家企業各自部署一份，資料留在該企業自己的 Google 帳號。
  */
 var ADMIN_KEY = '請改成一組長的隨機字串';   // 管理區載入紀錄、上傳名冊、儲存年度計畫時輸入；不要寫進網站設定檔
-var VERSION = 5;
+var VERSION = 6;
 var SHEET = 'records';
 var COLS = ['id', 'ts', 'time', 'tenant', 'type', 'name', 'empId', 'dept', 'email', 'courseId', 'sessionId', 'mode', 'date', 'score', 'pass', 'attempt', 'wrong', 'doc', 'signed', 'hours', 'approver',
   'role', 'unit', 'ip', 'region'];
@@ -129,7 +130,7 @@ function doPost(e) {
     if (body.action === 'saveDoc') {
       if (!keyOk_(body.key)) return json_({ ok: false, error: '金鑰不正確' });
       var dn = String(body.name || ''), doc = body.doc === undefined ? null : body.doc;
-      if (dn !== 'policy') return json_({ ok: false, error: 'bad request' });
+      if (dn !== 'policy' && !/^target:[\w-]{1,40}$/.test(dn)) return json_({ ok: false, error: 'bad request' });
       if (doc !== null && (typeof doc !== 'object' || Array.isArray(doc) || JSON.stringify(doc).length > 45000)) return json_({ ok: false, error: '內容格式不正確或太長（上限約 4 萬 5 千字）' });
       lock.waitLock(20000);
       var ds = docSheet_(), dl = ds.getLastRow(), dr = 0;
@@ -202,12 +203,15 @@ function doGet(e) {
     pv.forEach(function (r) { if (String(r[0]) === tenant) { try { plans[String(r[1])] = JSON.parse(r[2]); } catch (x) {} } });
     var dv = docSheet_().getDataRange().getValues(), docs = {};
     dv.shift();
-    dv.forEach(function (r) { if (String(r[0]) === tenant) { try { docs[String(r[1])] = JSON.parse(r[2]); } catch (x) {} } });
+    dv.forEach(function (r) { if (String(r[0]) === tenant && String(r[1]) === 'policy') { try { docs.policy = JSON.parse(r[2]); } catch (x) {} } });   /* 應訓名單（target:…）不公開 */
     return json_({ ok: true, plans: plans, docs: docs, version: VERSION, auth: rosterOn_(tenant) });
   }
   if (p.action === 'roster') {   /* 員工名冊含個人資料：需要金鑰 */
     if (!keyOk_(p.key)) return json_({ ok: false, error: '金鑰不正確' });
-    return json_({ ok: true, version: VERSION, roster: rosterRows_(tenant).map(function (r) { return { empId: nid_(r[1]), name: String(r[2]), dept: String(r[3]), group: String(r[4]), email: String(r[5]) }; }) });
+    var tv = docSheet_().getDataRange().getValues(), targets = {};
+    tv.shift();
+    tv.forEach(function (r) { if (String(r[0]) === tenant && /^target:/.test(String(r[1]))) { try { targets[String(r[1]).slice(7)] = JSON.parse(r[2]).ids || []; } catch (x) {} } });
+    return json_({ ok: true, version: VERSION, targets: targets, roster: rosterRows_(tenant).map(function (r) { return { empId: nid_(r[1]), name: String(r[2]), dept: String(r[3]), group: String(r[4]), email: String(r[5]) }; }) });
   }
   if (p.action !== 'list') return json_({ ok: true, service: 'security-academy-records', version: VERSION });
   if (!keyOk_(p.key)) return json_({ ok: false, error: '金鑰不正確' });

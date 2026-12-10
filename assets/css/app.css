@@ -270,3 +270,7 @@ select { max-width: 100%; } .admin .card { overflow-x: auto; } .board { max-heig
 .docedit textarea { width: 100%; } .docedit details.topic { border-top: 2px dashed rgba(27, 35, 64, .2); padding: 8px 0; } .docedit details.topic summary { cursor: pointer; font-weight: 700; } .docedit details.topic summary small { margin-left: 8px; font-weight: 400; opacity: .7; }
 .docedit details.topic summary input { width: auto; } .docedit .field small { display: block; font-weight: 400; }
 @media (max-width: 640px) { .docedit .row3, .docedit .row2 { grid-template-columns: 1fr; } }
+
+.picklist { max-height: 42vh; overflow: auto; border: var(--line); border-radius: 10px; padding: 6px 10px; background: #fff; } .picklist label { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px dashed rgba(27, 35, 64, .15); flex-wrap: wrap; } .picklist input { width: auto; } .picklist small { opacity: .7; }
+
+.logout-btn { flex: none; margin-left: 6px; padding: 4px 10px; border-radius: 999px; border: 2px solid var(--ink); background: var(--yellow); font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; }
