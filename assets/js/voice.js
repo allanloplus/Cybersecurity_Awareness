@@ -1,5 +1,5 @@
-/* 語音：依「角色|台詞」找課程 voice/ 資料夾裡預先合成的語音檔（tools/build_voice.py 產生）。
-   找不到檔案（例如企業自訂的政策文字）時，改用瀏覽器內建的中文語音朗讀。 */
+/* 語音：依「角色|台詞」找課程或企業 voice/ 資料夾裡預先合成的語音檔（tools/build_voice.py 產生）。
+   找不到檔案時，才改用瀏覽器內建的中文語音朗讀（那不是 Allan 的聲音）。 */
 (function () {
   'use strict';
   const { h } = App;
@@ -19,6 +19,11 @@
     listeners.forEach((fn) => fn(on));
   };
   Voice.url = function (courseId, who, text) {
+    if (!courseId) {   /* 企業自己的文字（政策朗讀） */
+      const t = (window.TENANT_VOICE || {})[App.tenantId];
+      const tf = t && t[who + '|' + text];
+      return tf ? 'tenants/' + App.tenantId + '/voice/' + tf : null;
+    }
     const m = (window.COURSE_VOICE || {})[courseId];
     const f = m && m[who + '|' + text];
     return f ? 'courses/' + courseId.slice(0, 4) + '/' + courseId + '/voice/' + f : null;
@@ -45,7 +50,7 @@
     Voice.stop();
     cbs = callbacks || {};
     const my = ++token;
-    const url = courseId && Voice.url(courseId, who, text);
+    const url = Voice.url(courseId, who, text);
     if (!url) {
       if (!browserSpeak(who, text, my)) finish('onError');
       return;
@@ -75,7 +80,7 @@
     App.onCleanup(() => listeners.delete(paint));
     return btn;
   };
-  /* 朗讀按鈕：給政策、守則等企業自訂文字用（瀏覽器語音） */
+  /* 朗讀按鈕：給政策等企業自訂文字用（tenants/<企業>/voice/ 的語音檔） */
   Voice.readButton = function (who, text, label) {
     return h('button', { type: 'button', class: 'btn small', html: ICON + '<span>' + (label || '聽 Allan 朗讀') + '</span>', onclick: () => Voice.say(null, who, text, {}) });
   };

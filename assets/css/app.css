@@ -95,7 +95,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .intel-list { padding-left: 1.2em; } .intel-list li { margin-bottom: 6px; }
 
 /* 公佈欄與企業內容 */
-.board-wall { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; padding: 20px; border: var(--line); border-radius: var(--r); background: #c99a5b; background-image: radial-gradient(rgba(0, 0, 0, .12) 1px, transparent 1.2px); background-size: 9px 9px; box-shadow: var(--sh); }
+.board-wall { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 18px; padding: 20px; border: var(--line); border-radius: var(--r); background: #c99a5b; background-image: radial-gradient(rgba(0, 0, 0, .12) 1px, transparent 1.2px); background-size: 9px 9px; box-shadow: var(--sh); }
 .note { position: relative; background: #fffbe0; border: var(--line); padding: 20px 16px 12px; box-shadow: 3px 4px 0 rgba(27, 35, 64, .5); } .note::before { content: "📌"; position: absolute; top: -14px; left: 50%; font-size: 22px; }
 .note.n1 { transform: rotate(-.6deg); } .note.n2 { transform: rotate(.8deg); background: #e8fbfa; } .note.wide { grid-column: 1 / -1; background: #fff; }
 .note h2 { font-size: 18px; }
@@ -114,6 +114,8 @@ details.card > summary { cursor: pointer; font-weight: 900; }
 .ccard:hover, .tile:hover, .stall:hover { transform: translate(-2px, -3px) rotate(-.5deg); }
 .ccard { border-top: 12px solid var(--c); } .ccard .emo { font-size: 36px; line-height: 1; } .ccard b { font-size: 17px; } .ccard small { color: var(--muted); }
 .ccard .tag { align-self: flex-start; margin-top: 4px; } .ccard .st { font-size: 13px; font-weight: 700; }
+.ccard-wrap { position: relative; display: flex; } .ccard-wrap .ccard { flex: 1; min-width: 0; } .ccard-share { position: absolute; top: 20px; right: 10px; z-index: 1; }
+.share { max-width: 420px; } .share-url { width: 100%; font-size: 14px; padding: 8px 10px; border: var(--line); border-radius: 10px; background: #fff; } .share-qr { width: min(220px, 60vw); margin: 12px auto 4px; } .share .dialog-actions { flex-wrap: wrap; }
 .bar { display: block; height: 10px; border: 2px solid var(--ink); border-radius: 999px; background: #eee; overflow: hidden; margin-top: auto; } .bar i { display: block; height: 100%; background: var(--teal); }
 .tile i, .stall .emo { font-style: normal; font-size: 30px; line-height: 1.1; } .tile small, .stall small { color: var(--muted); }
 .stall { align-items: center; text-align: center; padding: 22px 12px; background: var(--cream); } .stall:nth-child(2n) { background: #e8fbfa; } .stall .emo { font-size: 46px; }
@@ -221,7 +223,10 @@ body[data-route="play"] #foot { display: none; }
   .units a { padding-right: 16px; } .units .min { position: static; transform: none; display: block; } .memgrid { grid-template-columns: repeat(3, 1fr); } .p-head b { order: 5; flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+.printonly { display: none; }
 @media print {
+  .printonly { display: inline; }
   #top, #foot, .noprint, #toast { display: none !important; } body { background: #fff; } .page { max-width: none; padding: 0; }
   .sheet, .cert, .card { box-shadow: none; break-inside: avoid; } .tbl input { border: 0; padding: 0; } .sheet { border: 0; padding: 0 0 12px; }
 }

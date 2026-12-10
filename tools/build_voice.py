@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """產生 Allan 顧問與阿拉蕾的課程語音（edge-tts，沿用 ISO 27001 系列課程與個案研究室的聲音，不可更換）。
 
-配音範圍：課程每個場景的對話台詞（units[].scenes[].lines）。
+配音範圍：課程每個場景的對話台詞（units[].scenes[].lines），以及各企業政策與守則頁「聽 Allan 朗讀政策」的政策聲明。
 網站依「角色|台詞文字」找語音；台詞改了而沒重新產生時，該句改用瀏覽器語音（不會播錯）。
 
 用法：
   pip install edge-tts
   python3 tools/build_voice.py              # 所有課程
   python3 tools/build_voice.py 2027-A1      # 指定課程
+  python3 tools/build_voice.py tenants      # 所有企業的政策朗讀（新增企業或改政策、改 tenant.js 參數後執行）
 
 輸出：courses/<年度>/<課程代號>/voice/*.mp3 與 voice/voice.js（台詞對應的音檔清單）
+      tenants/<企業>/voice/*.mp3 與 voice/voice.js
 檔名依「聲音設定＋唸法」雜湊，只有改過的台詞會重新合成；不再使用的音檔會刪除。
 讀取 course.js 需要 node。
 """
@@ -83,6 +85,22 @@ console.log(JSON.stringify(lines));
 """
 
 
+NODE_TENANT = r"""
+const vm = require('vm'), fs = require('fs'), path = require('path');
+const [dir, id] = process.argv.slice(1);
+const ctx = { window: {} };
+vm.createContext(ctx);
+['tenant.js', 'policy.js'].forEach((f) => { const p = path.join(dir, f); if (fs.existsSync(p)) vm.runInContext(fs.readFileSync(p, 'utf8'), ctx); });
+const t = (ctx.window.TENANTS || {})[id] || {};
+const params = t.params || {};
+/* 與 core.js 的 App.fill 相同 */
+const fill = (s) => String(s ?? '').replace(/\{\{(\w+)\}\}/g, (m, k) => (params[k] !== undefined && params[k] !== '' ? params[k] : '（待設定）'));
+const lines = [];
+if (t.policy && t.policy.statement) lines.push(['allan', fill(t.policy.statement)]);
+console.log(JSON.stringify(lines));
+"""
+
+
 def course_dir(cid):
     return ROOT / 'courses' / cid[:4] / cid
 
@@ -128,11 +146,7 @@ async def synth_all(jobs):
     await asyncio.gather(*(one(*j) for j in jobs))
 
 
-def build(cid):
-    d = course_dir(cid)
-    out = subprocess.run(['node', '-e', NODE_DUMP, str(d / 'course.js'), cid], check=True, capture_output=True, text=True).stdout
-    lines = json.loads(out)
-    vd = d / 'voice'
+def write_voice(vd, lines, label, var, key):
     vd.mkdir(exist_ok=True)
     manifest, jobs = {}, []
     for who, text in lines:
@@ -140,7 +154,7 @@ def build(cid):
         manifest[who + '|' + text] = name
         jobs.append((who, text, vd / name))
     new = sum(1 for j in jobs if not j[2].exists())
-    print(f'{cid}: {len(manifest)} 句台詞，需合成 {new} 句')
+    print(f'{label}: {len(manifest)} 句台詞，需合成 {new} 句')
     asyncio.run(synth_all(jobs))
     keep = set(manifest.values())
     for f in vd.glob('*.mp3'):
@@ -150,14 +164,35 @@ def build(cid):
     for f in vd.glob('*.tmp'):
         f.unlink()
     js = ('/* 自動產生：python3 tools/build_voice.py。台詞（角色|文字）對應的語音檔 */\n'
-          'window.COURSE_VOICE = window.COURSE_VOICE || {};\n'
-          f'window.COURSE_VOICE[{json.dumps(cid)}] = ' + json.dumps(manifest, ensure_ascii=False, indent=1) + ';\n')
+          f'window.{var} = window.{var} || {{}};\n'
+          f'window.{var}[{json.dumps(key)}] = ' + json.dumps(manifest, ensure_ascii=False, indent=1) + ';\n')
     (vd / 'voice.js').write_text(js, encoding='utf-8')
 
 
+def build(cid):
+    d = course_dir(cid)
+    out = subprocess.run(['node', '-e', NODE_DUMP, str(d / 'course.js'), cid], check=True, capture_output=True, text=True).stdout
+    write_voice(d / 'voice', json.loads(out), cid, 'COURSE_VOICE', cid)
+
+
+def build_tenant(tid):
+    d = ROOT / 'tenants' / tid
+    out = subprocess.run(['node', '-e', NODE_TENANT, str(d), tid], check=True, capture_output=True, text=True).stdout
+    write_voice(d / 'voice', json.loads(out), '企業 ' + tid, 'TENANT_VOICE', tid)
+
+
+def all_tenants():
+    return sorted(p.parent.name for p in (ROOT / 'tenants').glob('*/tenant.js'))
+
+
 def main():
-    for cid in (sys.argv[1:] or all_courses()):
-        build(cid)
+    args = sys.argv[1:]
+    for a in (args or all_courses() + ['tenants']):
+        if a == 'tenants':
+            for tid in all_tenants():
+                build_tenant(tid)
+        else:
+            build(a)
 
 
 if __name__ == '__main__':

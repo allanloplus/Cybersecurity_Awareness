@@ -19,7 +19,9 @@
 ## 結構
 
 - `index.html`、`assets/js/*.js`、`assets/css/app.css`：平台本體。`core.js` 核心、`home.js` 首頁（我的訓練任務）、下課十分鐘、政策與守則、`course.js` 課程播放器／測驗／簽到／保密切結書、`games.js` 小遊戲、`admin.js` 管理區。
+- `assets/js/proof.js`：簽署證明 PDF。需要「閱讀並簽署」的紀錄（`ack` 守則簽收、`nda` 保密切結書）都能下載 PDF 證明（政策與守則頁、保密切結書頁、我的紀錄、管理區訓練紀錄）。**新增需要閱讀簽署的紀錄類別時，在 `proof.js` 的 `KIND` 與 `docOf` 補上，讓它也能產生 PDF。**
 - `courses/<年度>/<代號>/course.js`：教材，格式見 `docs/COURSE_FORMAT.md`。`voice/` 與 `courses/registry.js` 是工具產生的，不要手改。
+  每門課有獨立的分享網址 `courses/<年度>/<代號>/?t=<企業>`（同資料夾的 `index.html`，由 `node tools/publish.mjs` 產生，會轉到課程介紹頁）；課程卡片、課程介紹頁與管理區都有「🔗 分享」按鈕（網址、QR Code、複製）。
 - `tenants/<企業>/tenant.js`（手動維護的設定）與 `policy.js`（由 Word 檔產生的政策與守則）。網址 `?t=<企業代號>` 切換。
 - `assets/js/library-data.js`：課程資料庫，收錄 Allan 其他 repo 的課程、測驗與遊戲（以連結方式）。Allan 有新的課程網站時加在這裡。
 - `assets/js/daily-data.js`：每日小叮嚀、今日一題、小遊戲題庫（依日期輪流）。
@@ -30,10 +32,16 @@
 1. **多企業共用**：教材台詞不寫特定企業名稱、文件編號與自訂數值（密碼長度、鎖定分鐘數）；公司規定一律用 `tenant` 黑板從企業設定顯示。
 2. **語音（必做）**：使用既有課程的聲音，不可更換。Allan `zh-TW-YunJheNeural` rate `+6%`；阿拉蕾 `zh-TW-HsiaoYuNeural` rate `+12%` pitch `+28Hz`。
    改完台詞後執行 `python3 tools/build_voice.py <代號>` 並把 `voice/` 一併提交。網站以「角色|台詞文字」對應語音檔，找不到時改用瀏覽器語音。
+   政策與守則頁「聽 Allan 朗讀政策」同樣用預先合成的語音：新增企業或改政策後執行 `python3 tools/build_voice.py tenants`，並提交 `tenants/<企業>/voice/`（瀏覽器語音不是 Allan 的聲音，只當備援）。
 3. **事實**：不捏造事件、金額、公司名與統計數字；法規條號與時限只寫確定的。回報時列出需要 Allan 審閱的內容。
 4. **製作資訊**：`credits.plan` 寫「Allan Lo 顧問（http://www.123hi.org），＜製作年月＞」；內容註明由 AI 生成、經顧問審閱。
 5. 角色表情：Allan `smile laugh think trouble surprise point wink shock`；阿拉蕾 `laugh think surprise confused explain cry thumb cheer`。
 6. 企業提供的文件是客戶資料，公開前先向 Allan 確認。
+
+## 發布（Allan 已授權，2026/12/10）
+
+- GitHub Pages 從預設分支 `claude/festive-maxwell-fiahjq` 發佈（https://allanloplus.github.io/Cybersecurity_Awareness/）。
+- **修改完成並通過下方檢查後，直接推送到發佈分支上線，不需要再詢問。** 不可 force push；改了 `assets/` 的檔案要換 `index.html` 與 `core.js` 的版本號。
 
 ## 發布前檢查
 

@@ -4,7 +4,7 @@
   const { h } = App;
   const D = () => App.DAILY;
 
-  /* ---------- 共用：企業內容區塊（課程黑板與公佈欄共用） ---------- */
+  /* ---------- 共用：企業內容區塊（課程黑板與政策與守則頁共用） ---------- */
   App.tenantBlock = function (show, topic) {
     const t = App.tenant, r = t.rules || {}, none = (msg) => h('p', { class: 'muted' }, msg);
     if (show === 'policy') {
@@ -146,7 +146,7 @@
     h('p', {}, h('a', { class: 'btn', href: '#library' }, '📖 課程資料庫'), ' ', h('a', { class: 'btn', href: '#more' }, '📚 延伸資源')));
   App.route(/^(break|today|games)$/, breakPage);
 
-  /* ---------- 公佈欄 ---------- */
+  /* ---------- 政策與守則頁 ---------- */
   App.route(/^rules$/, () => {
     const t = App.tenant, r = t.rules || {};
     const ack = App.findRecords('ack')[0];
@@ -160,7 +160,7 @@
       h('h2', { class: 'stitle' }, (r.title || '員工資安守則') + (r.docNo ? '（' + r.docNo + ' ' + (r.version || '') + '）' : '')),
       h('div', { class: 'acc' }, topics.map(([k, s]) => h('details', {}, h('summary', {}, (s.emoji || '📌') + ' ' + s.no + ' ' + s.title, h('small', {}, s.items.length + ' 條')), App.tenantBlock('rules', k)))),
       h('div', { class: 'card ackbox' },
-        ack ? h('p', {}, '✅ ' + ack.name + ' 已於 ' + App.fmtTime(ack.ts) + ' 簽收本守則。')
+        ack ? h('div', {}, h('p', {}, '✅ ' + ack.name + ' 已於 ' + App.fmtTime(ack.ts) + ' 簽收本守則。'), h('p', {}, App.proofButton(ack, '📄 下載簽收證明（PDF）')))
           : h('div', {}, h('p', {}, '閱讀完畢後請簽收，代表你已瞭解並同意遵守。'),
             h('button', { class: 'btn primary', onclick: () => App.needMe(() => { App.addRecord('ack', { doc: (r.docNo || '') + ' ' + (r.title || '') + ' ' + (r.version || '') }); App.game.addXp(10, '簽收資安守則'); App.render(); }, '簽收紀錄需要你的姓名與員工編號。') }, '我已閱讀並同意遵守'))),
       h('p', { class: 'muted' }, '以上內容由 ' + t.short + ' 提供；條文以公司公告之正式文件為準。'));
@@ -194,9 +194,9 @@
         h('small', {}, s.done ? '✅ 已完訓（' + s.score + ' 分）' : '已看 ' + s.seen + '/' + s.total + ' 單元' + (s.score !== undefined ? '｜測驗 ' + s.score + ' 分' : ''))); })),
       h('h2', { class: 'stitle' }, '我的紀錄'),
       h('p', { class: 'muted' }, sync.mode === 'backend' ? (sync.pending ? '有 ' + sync.pending + ' 筆尚未同步，連上網路後會自動補送。' : '紀錄已同步給訓練承辦人。') : '本公司尚未設定紀錄後端，紀錄只存在這台裝置；可匯出檔案交給訓練承辦人。'),
-      recs.length ? h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['時間', '項目', '內容'].map((x) => h('th', {}, x)))),
+      recs.length ? h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['時間', '項目', '內容', '證明'].map((x) => h('th', {}, x)))),
         h('tbody', {}, recs.map((r) => h('tr', {}, h('td', {}, App.fmtTime(r.ts)), h('td', {}, label[r.type] || r.type),
-          h('td', {}, [r.courseId && ((App.courseMeta(r.courseId) || {}).title || r.courseId), r.score !== undefined ? r.score + ' 分' + (r.pass ? '（及格）' : '（未及格）') : '', r.sessionId || '', r.doc || ''].filter(Boolean).join('｜')))))) : h('p', { class: 'muted' }, '還沒有紀錄。'),
+          h('td', {}, [r.courseId && ((App.courseMeta(r.courseId) || {}).title || r.courseId), r.score !== undefined ? r.score + ' 分' + (r.pass ? '（及格）' : '（未及格）') : '', r.sessionId || '', r.doc || ''].filter(Boolean).join('｜')), h('td', {}, App.proofTypes.includes(r.type) ? App.proofButton(r, '📄 PDF') : ''))))) : h('p', { class: 'muted' }, '還沒有紀錄。'),
       recs.length ? h('p', {}, h('button', { class: 'btn small', onclick: () => App.downloadCsv(recs, '我的資安訓練紀錄.csv') }, '匯出我的紀錄（CSV）')) : null);
   });
 
