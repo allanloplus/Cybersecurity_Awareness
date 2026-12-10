@@ -1,4 +1,4 @@
-/* 資安巷口：貼紙漫畫風。粗墨線、硬陰影、奶油紙底；配色取自 Allan 的深藍外套、阿拉蕾的青綠外套與黃色帽T。 */
+/* 資安學堂：貼紙漫畫風。粗墨線、硬陰影、奶油紙底；配色取自 Allan 的深藍外套、阿拉蕾的青綠外套與黃色帽T。 */
 :root {
   --ink: #1b2340; --paper: #fff8e7; --card: #fff; --cream: #ffe9b8;
   --navy: #24386b; --teal: #1aa6a6; --yellow: #ffc93c; --coral: #ff6b5e; --purple: #8b7be8; --green: #2f9e62; --red: #d9412f;
@@ -227,3 +227,18 @@ body[data-route="play"] #foot { display: none; }
 }
 select { max-width: 100%; } .admin .card { overflow-x: auto; } .board { max-height: 52vh; }
 @media (max-width: 760px) { .qrbox { padding: 12px; } .code-big b { font-size: 28px; } .p-ctrl .btn { padding: 6px 12px; } }
+
+/* 首頁：我的年度訓練任務 */
+.hero { display: flex; align-items: flex-end; gap: 18px; padding: 22px 24px 0; border: var(--line); border-radius: 24px; box-shadow: 6px 6px 0 var(--ink); background: linear-gradient(135deg, #dff1ff, #e8fbfa 55%, var(--cream)); overflow: hidden; }
+.hero-txt { flex: 1; min-width: 0; padding-bottom: 20px; } .hero h1 { font-size: clamp(28px, 5vw, 46px); margin: 6px 0 12px; text-shadow: 3px 3px 0 #fff; }
+.hero .duo .allan { height: 230px; } .hero .duo .arale { height: 186px; } .hero .bubble.hello { background: #fff; margin: 0 0 16px; max-width: 620px; } .hero .bubble.hello::before { display: none; }
+.missions { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+.mission { display: flex; flex-direction: column; gap: 8px; background: #fff; border: var(--line); border-top: 14px solid var(--c); border-radius: var(--r); box-shadow: var(--sh); padding: 14px 16px 16px; }
+.mission.done { background: #effaf3; } .m-head { display: flex; align-items: center; gap: 10px; } .m-head .emo { font-size: 34px; } .m-head h3 { margin: 0; font-size: 19px; } .m-head small { color: var(--muted); }
+.m-head .count { margin-left: auto; font-size: 26px; white-space: nowrap; } .mission ul { list-style: none; padding: 0; margin: 0; flex: 1; }
+.mission li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 2px dashed rgba(27, 35, 64, .18); } .mission li a { font-weight: 700; text-decoration: none; } .mission li a:hover { text-decoration: underline; }
+.mission li small { flex: none; color: var(--muted); } .mission .btn, .mission .pill { align-self: flex-start; margin: 4px 0 0; }
+.pol { margin: 4px 0 10px; padding: 8px 12px; border-left: 6px solid var(--yellow); background: var(--paper); font-weight: 700; }
+.breakbar { background: var(--paper); border-style: dashed; box-shadow: none; } .breakbar .say { margin: 4px 0; } .breakbar .say .char { width: 60px; }
+.brand .lantern { animation: none; }
+@media (max-width: 760px) { .hero { flex-direction: column; align-items: stretch; padding: 16px 16px 0; } .hero .duo { justify-content: center; } .hero .duo .allan { height: 130px; } .hero .duo .arale { height: 106px; } .hero-txt { padding-bottom: 0; } }

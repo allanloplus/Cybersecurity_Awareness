@@ -1,4 +1,4 @@
-# 資安巷口：資安認知課程平台｜專案規範
+# 資安學堂：企業資安教育訓練平台｜專案規範
 
 使用者是 ISMS／PIMS 輔導顧問，也是驗證公司的稽核員（專長資安與企業 MIS 管理）。一律以繁體中文（臺灣用語）溝通與撰寫內容。
 
@@ -8,6 +8,8 @@
 三類課程：新進人員（到職當天，含政策、守則、保密切結書）、年度資安宣導（每年至少 1 次、3 小時）、資安專業課程（每年至少 4 門、每門 3 小時）。所有課程都有線上簽到與課後測驗。
 角色固定是 Allan 顧問（講師）與 AI 小助手阿拉蕾（活潑串場）。
 
+**定位（Allan 指定）**：這是企業的資安教育訓練平台，資安宣導與資安課程是主角。平台名稱、首頁與選單都以課程、年度計畫、政策與守則為主；每日一題、情資與小遊戲是配角，收在「下課十分鐘」，不可喧賓奪主。貼紙漫畫風格 Allan 很喜歡，保留。
+
 ## 三個工作流程（slash command）
 
 - `/course-topics`：搜尋當下熱門資安主題，提出建議方案（只提案，等 Allan 確認）。
@@ -16,7 +18,7 @@
 
 ## 結構
 
-- `index.html`、`assets/js/*.js`、`assets/css/app.css`：平台本體。`core.js` 核心、`home.js` 巷口與公佈欄、`course.js` 課程播放器／測驗／簽到／保密切結書、`games.js` 小遊戲、`admin.js` 管理區。
+- `index.html`、`assets/js/*.js`、`assets/css/app.css`：平台本體。`core.js` 核心、`home.js` 首頁（我的訓練任務）、下課十分鐘、政策與守則、`course.js` 課程播放器／測驗／簽到／保密切結書、`games.js` 小遊戲、`admin.js` 管理區。
 - `courses/<年度>/<代號>/course.js`：教材，格式見 `docs/COURSE_FORMAT.md`。`voice/` 與 `courses/registry.js` 是工具產生的，不要手改。
 - `tenants/<企業>/tenant.js`（手動維護的設定）與 `policy.js`（由 Word 檔產生的政策與守則）。網址 `?t=<企業代號>` 切換。
 - `assets/js/library-data.js`：課程資料庫，收錄 Allan 其他 repo 的課程、測驗與遊戲（以連結方式）。Allan 有新的課程網站時加在這裡。
@@ -36,5 +38,5 @@
 ## 發布前檢查
 
 - `node tools/publish.mjs`（內含格式檢查）與 `node --check assets/js/*.js`。
-- 起本機伺服器（`python3 -m http.server`），用 headless Chromium 在桌機與手機寬度走過：巷口、課程介紹、播放一個單元到底（含隨堂小考與互動）、課後測驗、管理區四個分頁；不能有 console 錯誤或水平捲動。
+- 起本機伺服器（`python3 -m http.server`），用 headless Chromium 在桌機與手機寬度走過：首頁、年度計畫、課程介紹、播放一個單元到底（含隨堂小考與互動）、課後測驗、管理區四個分頁；不能有 console 錯誤或水平捲動。
 - 測試可用 `?today=2027-03-17` 指定日期、`?t=seaside` 切換第二家示範企業。

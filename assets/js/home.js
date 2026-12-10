@@ -1,4 +1,4 @@
-/* 巷口首頁、今日新鮮事、公佈欄（政策與守則）、我的學習護照、延伸資源 */
+/* 首頁（我的訓練任務）、下課十分鐘、政策與守則、我的學習護照、延伸資源 */
 (function () {
   'use strict';
   const { h } = App;
@@ -95,55 +95,56 @@
     })();
     return box;
   }
-  /* 我的下一步：最近的場次與未完成的課 */
-  function nextCard() {
-    const today = App.ymd();
-    const ses = App.sessions().filter((s) => s.date >= today)[0];
-    const todo = App.courses().map((m) => [m, App.courseState(m)]).filter(([, s]) => !s.done);
-    const cont = todo.find(([, s]) => s.seen > 0) || todo[0];
-    return h('div', { class: 'card next' }, h('h3', {}, '🧭 我的下一步'),
-      ses ? h('p', {}, h('b', {}, '下一場課：'), ses.date + ' ' + (ses.time || '') + '｜', (App.courseMeta(ses.courseId) || {}).title || ses.courseId, '（' + ses.mode + '）') : h('p', { class: 'muted' }, '近期沒有排定的場次。'),
-      cont ? h('p', {}, h('b', {}, cont[1].seen ? '繼續上課：' : '還沒上的課：'), h('a', { href: '#course/' + cont[0].id }, cont[0].emoji + ' ' + cont[0].title),
-        cont[1].seen ? '（已看 ' + cont[1].seen + '/' + cont[1].total + ' 單元）' : '') : h('p', {}, '🎉 目前的課都完成了！'),
-      h('p', {}, h('a', { class: 'btn small', href: '#courses' }, '看全部課程')));
-  }
-
-  /* ---------- 巷口首頁 ---------- */
-  const SHOPS = [
-    { r: 'today', e: '🥐', n: '早餐店', d: '今日新鮮事', c: 'yellow', sign: '每日更新' },
-    { r: 'courses', e: '🏫', n: '巷口教室', d: '線上與實體課程', c: 'teal', sign: '上課囉' },
-    { r: 'games', e: '🎪', n: '夜市遊樂場', d: '資安小遊戲', c: 'coral', sign: '來玩' },
-    { r: 'rules', e: '📌', n: '公佈欄', d: '政策與資安守則', c: 'cream', sign: '必讀' },
-    { r: 'more', e: '📚', n: 'Allan 書店', d: '延伸資源', c: 'purple', sign: '逛逛' }
-  ];
-  function greet() {
-    const hr = App.now().getHours(), me = App.me(), g = App.game.state();
-    const nm = me ? me.name : '鄰居';
+  /* ---------- 首頁：我的年度訓練任務 ---------- */
+  function greet(todo) {
+    const hr = App.now().getHours(), me = App.me();
     const hi = hr < 11 ? '早安' : hr < 14 ? '午安' : hr < 18 ? '午後好' : '晚安';
-    const tail = g.streak >= 2 ? '你已經連續 ' + g.streak + ' 天來巷口了！' : '今天巷口有新的一題和新情資，逛一圈只要三分鐘。';
-    return hi + '，' + nm + '！' + tail;
+    return hi + (me ? '，' + me.name : '') + '！' + (todo ? '今年還有 ' + todo + ' 門課等你完成，我和阿拉蕾陪你一門一門上。' : '今年的課你都完成了，辛苦了！記得把學到的用在每天的工作上。');
+  }
+  /* 三類課程的任務卡：新進人員、年度宣導、資安專業 */
+  function missionCard(type, list) {
+    const T = App.TYPE[type], st = list.map((m) => [m, App.courseState(m)]);
+    const done = st.filter(([, s]) => s.done).length;
+    const need = { onboarding: '到職當天完成', annual: '每年至少 1 次・3 小時', pro: '每年至少 4 門・每門 3 小時' }[type];
+    const next = st.find(([, s]) => !s.done);
+    return h('div', { class: 'mission' + (done === list.length && list.length ? ' done' : ''), style: { '--c': T.color } },
+      h('div', { class: 'm-head' }, h('span', { class: 'emo' }, T.emo), h('div', {}, h('h3', {}, T.name + '課程'), h('small', {}, need)), h('b', { class: 'count' }, done + ' / ' + list.length)),
+      h('ul', {}, st.map(([m, s]) => h('li', { class: s.done ? 'ok' : '' }, h('a', { href: '#course/' + m.id }, (s.done ? '✅ ' : s.seen || s.attended ? '▶ ' : '○ ') + m.title),
+        h('small', {}, s.done ? s.score + ' 分' : s.seen ? s.seen + '/' + s.total + ' 單元' : s.attended ? '待測驗' : m.hours + ' 小時')))),
+      next ? h('a', { class: 'btn small primary', href: '#course/' + next[0].id }, next[1].seen ? '繼續上課' : '開始上課') : list.length ? h('span', { class: 'pill ok' }, '全部完訓') : h('small', { class: 'muted' }, '尚未上架'));
   }
   App.route(/^home$/, () => {
-    const t = App.tenant, dq = App.store.get('dq:' + App.ymd(), null);
+    const t = App.tenant, today = App.ymd(), year = (App.courses()[0] || {}).year || App.now().getFullYear();
+    const all = App.courses().filter((c) => c.year === year), by = (k) => all.filter((c) => c.type === k);
+    const todo = all.filter((m) => !App.courseState(m).done).length;
+    const ses = App.sessions().filter((s) => s.date >= today).slice(0, 3);
+    const p = t.policy || {}, dq = App.store.get('dq:' + App.ymd(), null), [face, tip] = todayTip();
     return h('div', { class: 'page home' },
-      h('section', { class: 'alley', 'aria-label': '資安巷口' },
-        h('div', { class: 'sky' }, h('span', { class: 'cloud c1' }), h('span', { class: 'cloud c2' }), h('span', { class: 'sun' })),
-        h('div', { class: 'alley-title' }, h('h1', {}, '資安巷口'), h('p', {}, t.logo + ' ' + t.short + '｜' + App.ymd() + ' 今天巷口有什麼新鮮事？')),
-        h('div', { class: 'shops' }, SHOPS.map((s, i) => h('a', { class: 'shop ' + s.c, href: '#' + s.r, style: { '--i': i } },
-          h('span', { class: 'awning' }), h('span', { class: 'sign' }, s.sign), h('span', { class: 'emo' }, s.e), h('b', {}, s.n), h('small', {}, s.d),
-          s.r === 'today' && dq === null ? h('span', { class: 'dot', title: '今天還沒作答' }) : null))),
-        h('div', { class: 'street' },
-          h('div', { class: 'duo' }, App.charImg('allan', 'full', 'allan'), App.charImg('arale', 'full', 'arale')),
-          h('div', { class: 'bubble hello' }, h('b', { class: 'who' }, '阿拉蕾'), h('p', {}, greet())))),
-      h('section', { class: 'grid2' }, quizCard(), tipCard(), nextCard(), intelCard()));
+      h('section', { class: 'hero' },
+        h('div', { class: 'hero-txt' }, h('span', { class: 'tag' }, t.logo + ' ' + t.name), h('h1', {}, year + ' 年度資安教育訓練'),
+          h('div', { class: 'bubble hello' }, h('b', { class: 'who' }, 'Allan 顧問'), h('p', {}, greet(todo))),
+          h('p', { class: 'cta' }, h('a', { class: 'btn primary big', href: '#courses' }, '🏫 進入課程'), h('a', { class: 'btn big', href: '#plan' }, '📅 年度計畫與簽到'), h('a', { class: 'btn big', href: '#rules' }, '📌 政策與守則'))),
+        h('div', { class: 'duo' }, App.charImg('allan', 'full', 'allan'), App.charImg('arale', 'full', 'arale'))),
+      h('h2', { class: 'stitle' }, '我的訓練任務'),
+      h('section', { class: 'missions' }, missionCard('onboarding', by('onboarding')), missionCard('annual', by('annual')), missionCard('pro', by('pro'))),
+      h('section', { class: 'grid2' },
+        h('div', { class: 'card' }, h('h3', {}, '🗓️ 接下來的課'), ses.length ? h('ul', { class: 'seslist' }, ses.map(App.sesRow)) : h('p', { class: 'muted' }, '近期沒有排定的場次。'),
+          h('p', {}, h('a', { href: '#plan' }, '看完整的年度計畫 →'))),
+        h('div', { class: 'card' }, h('h3', {}, '📜 我們的資訊安全政策'), p.statement ? h('blockquote', { class: 'pol' }, App.fill(p.statement)) : h('p', { class: 'muted' }, '尚未設定。'),
+          h('p', {}, '🚨 發現異常請立即通報：', h('b', {}, App.fill('{{contact}}'))), h('p', {}, h('a', { href: '#rules' }, '閱讀員工資安守則 →')))),
+      h('section', { class: 'card breakbar' }, h('h3', {}, '☕ 下課十分鐘', dq === null ? h('span', { class: 'new' }, '今日一題還沒答') : null),
+        App.say('arale', face, tip), h('p', { class: 'cta' }, h('a', { class: 'btn small', href: '#break' }, '今日一題・資安情資・小遊戲'))));
   });
 
-  App.route(/^today$/, () => h('div', { class: 'page' },
-    h('h1', { class: 'ptitle' }, '🥐 今日新鮮事', h('small', {}, App.ymd())),
+  /* ---------- 下課十分鐘：每日內容與小遊戲（配角，放在同一頁） ---------- */
+  const breakPage = () => h('div', { class: 'page' },
+    h('h1', { class: 'ptitle' }, '☕ 下課十分鐘', h('small', {}, App.ymd() + '｜每天三分鐘，把課堂學到的練熟')),
     h('section', { class: 'grid2' }, quizCard(), tipCard(), intelCard(),
       h('div', { class: 'card' }, h('h3', {}, '📰 從新聞看個案'), h('p', {}, 'Allan 顧問把近期的資安新聞改寫成個案，附互動模擬。'),
-        h('p', {}, h('a', { class: 'btn small', href: D().NEWS, target: '_blank', rel: 'noopener' }, '去看最新個案 →'))),
-      h('div', { class: 'card' }, h('h3', {}, '⚡ 今日快打'), h('p', {}, '30 秒判斷安全或危險，看你今天手感如何。'), h('p', {}, h('a', { class: 'btn small primary', href: '#game/swipe' }, '開始'))))));
+        h('p', {}, h('a', { class: 'btn small', href: D().NEWS, target: '_blank', rel: 'noopener' }, '去看最新個案 →')))),
+    h('h2', { class: 'stitle' }, '🎮 資安小遊戲'), App.gameStalls(),
+    h('p', {}, h('a', { class: 'btn', href: '#library' }, '📖 課程資料庫'), ' ', h('a', { class: 'btn', href: '#more' }, '📚 延伸資源')));
+  App.route(/^(break|today|games)$/, breakPage);
 
   /* ---------- 公佈欄 ---------- */
   App.route(/^rules$/, () => {
@@ -151,7 +152,7 @@
     const ack = App.findRecords('ack')[0];
     const topics = Object.entries(r.topics || {});
     return h('div', { class: 'page' },
-      h('h1', { class: 'ptitle' }, '📌 公佈欄', h('small', {}, t.name)),
+      h('h1', { class: 'ptitle' }, '📌 政策與守則', h('small', {}, t.name)),
       h('section', { class: 'board-wall' },
         h('div', { class: 'note n1' }, h('h2', {}, '資訊安全政策'), App.tenantBlock('policy'), App.tenantBlock('commit')),
         h('div', { class: 'note n2' }, h('h2', {}, '出事了找誰'), App.tenantBlock('contact')),
@@ -169,7 +170,7 @@
   const tile = (x) => h('a', { class: 'tile', href: x.u, target: '_blank', rel: 'noopener' }, h('i', {}, x.e), h('b', {}, x.t), h('small', {}, x.d));
   App.linkTile = tile;
   App.route(/^more$/, () => h('div', { class: 'page' },
-    h('h1', { class: 'ptitle' }, '📚 Allan 書店', h('small', {}, '延伸資源')),
+    h('h1', { class: 'ptitle' }, '📚 延伸資源', h('small', {}, 'Allan 顧問的網站')),
     App.say('allan', 'smile', '課堂上講不完的，都整理在我的網站。想深入 ISMS、看每日情資或讀個案，從這裡出發。'),
     h('div', { class: 'tiles' }, D().links.learn.map(tile)),
     h('p', {}, h('a', { class: 'btn', href: '#library' }, '📖 逛課程資料庫（課程、測驗與遊戲）'))));

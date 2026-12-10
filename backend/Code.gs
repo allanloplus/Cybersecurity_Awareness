@@ -1,5 +1,5 @@
 /**
- * 資安巷口｜紀錄後端（Google Apps Script + Google 試算表）
+ * 資安學堂｜紀錄後端（Google Apps Script + Google 試算表）
  * 收學員的簽到、測驗、簽收與簽署紀錄，寫進試算表的「records」工作表；管理者以金鑰讀取。
  * 部署步驟見 backend/README.md。每家企業各自部署一份，資料留在該企業自己的 Google 帳號。
  */

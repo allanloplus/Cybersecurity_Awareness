@@ -1,4 +1,4 @@
-/* 里長辦公室（管理區）：年度訓練計畫與核准、場次 QR 簽到、訓練紀錄與報表、企業設定與課程上架狀態 */
+/* 訓練管理（管理區）：年度訓練計畫與核准、場次 QR 簽到、訓練紀錄與報表、企業設定與課程上架狀態 */
 (function () {
   'use strict';
   const { h } = App;
@@ -7,7 +7,7 @@
   const unlocked = () => sessionStorage.getItem('sa:admin:' + App.tenantId) === '1';
   function gate() {
     const inp = h('input', { type: 'password', placeholder: '管理進入碼', autocomplete: 'off' }), msg = h('p', { class: 'hint' }, '進入碼設定在企業設定檔的 adminPin。它只是避免學員誤入，不是安全機制；個資與成績請以紀錄後端的存取權限管控。');
-    return h('div', { class: 'page narrow' }, h('h1', { class: 'ptitle' }, '🏛️ 里長辦公室'), App.say('allan', 'smile', '這裡是訓練承辦人與講師用的管理區。'),
+    return h('div', { class: 'page narrow' }, h('h1', { class: 'ptitle' }, '⚙️ 訓練管理'), App.say('allan', 'smile', '這裡是訓練承辦人與講師用的管理區。'),
       h('form', { class: 'card', onsubmit: (e) => { e.preventDefault(); if (inp.value === String(App.tenant.adminPin || '')) { sessionStorage.setItem('sa:admin:' + App.tenantId, '1'); App.render(); } else { msg.textContent = '進入碼不正確。'; msg.classList.add('err'); } } },
         h('label', { class: 'field' }, h('span', {}, '進入碼'), inp), msg, h('p', {}, h('button', { class: 'btn primary' }, '進入'))));
   }
@@ -151,7 +151,7 @@
   App.route(/^admin$/, () => {
     if (!unlocked()) return gate();
     const TABS = [['plan', '📅 年度計畫'], ['qr', '✍️ 場次簽到'], ['rec', '📊 訓練紀錄'], ['set', '⚙️ 企業與課程']];
-    return h('div', { class: 'page admin' }, h('h1', { class: 'ptitle noprint' }, '🏛️ 里長辦公室', h('small', {}, App.tenant.short + '｜訓練管理')),
+    return h('div', { class: 'page admin' }, h('h1', { class: 'ptitle noprint' }, '⚙️ 訓練管理', h('small', {}, App.tenant.short + '｜訓練管理')),
       h('div', { class: 'tabs noprint' }, TABS.map(([k, n]) => h('button', { class: 'tab' + (tab === k ? ' on' : ''), onclick: () => { tab = k; App.render(); } }, n))),
       { plan: planTab, qr: qrTab, rec: recTab, set: setTab }[tab]());
   });

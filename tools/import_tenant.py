@@ -153,7 +153,7 @@ window.TENANTS[%(id)s] = Object.assign(window.TENANTS[%(id)s] || {}, {
   backend: { url: '' },
   /* 管理區進入碼：只是避免誤入，不是安全機制 */
   adminPin: '0000',
-  /* 年度訓練計畫與場次：可在平台「里長辦公室」編輯後匯出貼回這裡 */
+  /* 年度訓練計畫與場次：可在平台「訓練管理」編輯後匯出貼回這裡 */
   plans: {}
 });
 """

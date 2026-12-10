@@ -1,4 +1,4 @@
-/* 夜市遊樂場：釣魚信找碴、資安快打、密碼強度實驗室、資安翻翻樂 */
+/* 下課十分鐘的小遊戲：釣魚信找碴、資安快打、密碼強度實驗室、資安翻翻樂 */
 (function () {
   'use strict';
   const { h } = App;
@@ -10,15 +10,13 @@
     { id: 'pw', e: '🔐', t: '密碼強度實驗室', d: '看看駭客要花多久破解' },
     { id: 'memory', e: '🧠', t: '資安翻翻樂', d: '把名詞和白話解釋配成對' }
   ];
-  App.route(/^games$/, () => h('div', { class: 'page' },
-    h('h1', { class: 'ptitle' }, '🎪 夜市遊樂場', h('small', {}, '玩遊戲賺資安點數')),
-    App.say('arale', 'cheer', '每個遊戲只要一兩分鐘！午休來玩一局，順便把資安觀念練起來。'),
+  App.gameStalls = () => h('div', {},
     h('div', { class: 'stalls' }, GAMES.map((g, i) => h('a', { class: 'stall', href: '#game/' + g.id, style: { '--i': i } }, h('span', { class: 'emo' }, g.e), h('b', {}, g.t), h('small', {}, g.d),
       App.store.get('best:' + g.id, 0) ? h('span', { class: 'pill' }, '最佳 ' + App.store.get('best:' + g.id)) : null))),
-    h('h2', { class: 'stitle' }, 'Allan 顧問的其他遊戲'),
-    h('div', { class: 'tiles' }, App.LIBRARY.find((c) => c.cat === 'game').items.map((x) => h('a', { class: 'tile', href: x.u, target: '_blank', rel: 'noopener' }, h('i', {}, x.e), h('b', {}, x.t), h('small', {}, x.d))))));
+    h('h3', {}, 'Allan 顧問的其他遊戲'),
+    h('div', { class: 'tiles' }, App.LIBRARY.find((c) => c.cat === 'game').items.map((x) => h('a', { class: 'tile', href: x.u, target: '_blank', rel: 'noopener' }, h('i', {}, x.e), h('b', {}, x.t), h('small', {}, x.d)))));
 
-  const frame = (title, body) => h('div', { class: 'page narrow game' }, h('p', {}, h('a', { href: '#games' }, '← 夜市遊樂場')), h('h1', { class: 'ptitle' }, title), body);
+  const frame = (title, body) => h('div', { class: 'page narrow game' }, h('p', {}, h('a', { href: '#break' }, '← 下課十分鐘')), h('h1', { class: 'ptitle' }, title), body);
 
   /* 釣魚信找碴 */
   App.route(/^game\/phish$/, () => {
@@ -33,7 +31,7 @@
         App.say('arale', done ? 'cheer' : 'think', done ? '全部找到了！這封信有 ' + total + ' 個可疑點。' + (wrong.size ? '（誤判 ' + wrong.size + ' 處）' : '眼睛好利！') : '這封「' + mail.title + '」有 ' + total + ' 個可疑的地方，點點看。已找到 ' + found.size + ' 個。'),
         h('div', { class: 'mailbox' }, mail.parts.map((p, i) => h('button', { type: 'button', class: 'mpart' + (found.has(i) ? ' hit' : '') + (wrong.has(i) ? ' miss' : ''), disabled: found.has(i) || wrong.has(i) || over,
           onclick: () => { (p.bad ? found : wrong).add(i); paint(); } }, h('small', {}, p.k), h('span', {}, p.t), found.has(i) ? h('em', {}, '🚩 ' + p.why) : wrong.has(i) ? h('em', {}, '這裡看起來正常') : null))),
-        done || over ? h('p', { class: 'cta' }, h('button', { class: 'btn primary', onclick: () => { App.store.set('phishN', App.store.get('phishN', 0) + 1); App.render(); } }, '再來一封'), h('a', { class: 'btn', href: '#games' }, '回遊樂場'))
+        done || over ? h('p', { class: 'cta' }, h('button', { class: 'btn primary', onclick: () => { App.store.set('phishN', App.store.get('phishN', 0) + 1); App.render(); } }, '再來一封'), h('a', { class: 'btn', href: '#break' }, '回下課十分鐘'))
           : h('p', {}, h('button', { class: 'btn small', onclick: () => { over = true; mail.parts.forEach((p, i) => p.bad && found.add(i)); paint(); } }, '我放棄，看答案')));
       if (done && !over) { over = true; const sc = Math.max(2, total * 3 - wrong.size * 2); best('phish', sc); App.game.addXp(sc, '釣魚信找碴'); if (!wrong.size) App.game.badge('phish'); paint(); }
     };
@@ -72,7 +70,7 @@
       if (score >= 12) App.game.badge('swipe');
       box.replaceChildren(App.say('arale', score >= 12 ? 'cheer' : 'thumb', '時間到！你拿到 ' + score + ' 分（最佳 ' + b + ' 分）。'),
         miss.length ? h('div', { class: 'card' }, h('h3', {}, '剛剛判斷錯的'), h('ul', {}, miss.map((m) => h('li', {}, m)))) : null,
-        h('p', { class: 'cta' }, h('button', { class: 'btn primary', onclick: start }, '再玩一次'), h('a', { class: 'btn', href: '#games' }, '回遊樂場')));
+        h('p', { class: 'cta' }, h('button', { class: 'btn primary', onclick: start }, '再玩一次'), h('a', { class: 'btn', href: '#break' }, '回下課十分鐘')));
     }
     intro();
     return frame('⚡ 資安快打', box);
@@ -120,8 +118,8 @@
       const done = got.size === pairs.length;
       box.replaceChildren(App.say('arale', done ? 'cheer' : 'explain', done ? '全部配對完成！你翻了 ' + flips + ' 次。' : '翻開兩張牌，把資安名詞和它的白話解釋配成一對。已配對 ' + got.size + ' / ' + pairs.length + '。'),
         h('div', { class: 'memgrid' }, cards.map((c, n) => { const up = open.includes(n) || got.has(c.i); return h('button', { type: 'button', class: 'mem ' + c.k + (up ? ' up' : '') + (got.has(c.i) ? ' got' : ''), disabled: up || lock, 'aria-label': up ? c.t : '蓋著的牌',
-          onclick: () => { open.push(n); flips += 1; if (open.length === 2) { const [x, y] = open.map((k) => cards[k]); if (x.i === y.i) { got.add(x.i); open.length = 0; } else { lock = true; setTimeout(() => { open.length = 0; lock = false; paint(); }, 900); } } paint(); } }, up ? c.t : '🏮'); })),
-        done ? h('p', { class: 'cta' }, h('button', { class: 'btn primary', onclick: () => App.render() }, '再玩一次'), h('a', { class: 'btn', href: '#games' }, '回遊樂場')) : null);
+          onclick: () => { open.push(n); flips += 1; if (open.length === 2) { const [x, y] = open.map((k) => cards[k]); if (x.i === y.i) { got.add(x.i); open.length = 0; } else { lock = true; setTimeout(() => { open.length = 0; lock = false; paint(); }, 900); } } paint(); } }, up ? c.t : '🛡️'); })),
+        done ? h('p', { class: 'cta' }, h('button', { class: 'btn primary', onclick: () => App.render() }, '再玩一次'), h('a', { class: 'btn', href: '#break' }, '回下課十分鐘')) : null);
       if (done && !box.dataset.done) { box.dataset.done = 1; const sc = Math.max(4, 30 - flips); best('memory', sc); App.game.addXp(Math.min(15, sc), '資安翻翻樂'); App.game.badge('memory'); }
     };
     paint();

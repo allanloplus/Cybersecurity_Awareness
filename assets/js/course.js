@@ -36,6 +36,7 @@
     }, '簽到需要你的姓名與員工編號。');
   }
   const sesTitle = (s) => { const m = s.courseId ? App.courseMeta(s.courseId) : App.libItem(s.libId); return m ? (m.title || m.t) : (s.courseId || s.libId); };
+  App.sesRow = sesRow;
   function sesRow(s) {
     const ok = App.checkedIn(s.id), lib = s.libId && App.libItem(s.libId);
     return h('li', { class: 'ses' + (ok ? ' ok' : '') },
@@ -57,7 +58,7 @@
           : String(code).toUpperCase() !== String(ses.code || '').toUpperCase() ? App.say('arale', 'confused', '簽到碼不正確，請重新掃描講師螢幕上的 QR Code。')
             : h('div', {}, App.say('arale', 'explain', me ? me.name + '，按下面的按鈕完成簽到。' : '先告訴阿拉蕾你是誰，再按簽到。'),
               h('p', {}, h('button', { class: 'btn primary big', onclick: () => App.needMe(() => { App.checkin(ses); paint(); }) }, '我要簽到'))),
-        h('p', {}, ses.courseId ? h('a', { class: 'btn', href: '#course/' + ses.courseId }, '前往課程') : null, ' ', h('a', { class: 'btn ghost', href: '#home' }, '回巷口')));
+        h('p', {}, ses.courseId ? h('a', { class: 'btn', href: '#course/' + ses.courseId }, '前往課程') : null, ' ', h('a', { class: 'btn ghost', href: '#home' }, '回首頁')));
     };
     paint();
     return box;
@@ -74,12 +75,8 @@
   }
   App.route(/^courses$/, () => {
     const all = App.courses(), years = [...new Set(all.map((c) => c.year))].sort((a, b) => b - a);
-    const today = App.ymd(), ses = App.sessions();
-    const up = ses.filter((s) => s.date >= today), past = ses.filter((s) => s.date < today);
     return h('div', { class: 'page' },
-      h('h1', { class: 'ptitle' }, '🏫 巷口教室', h('small', {}, '線上課隨時上，實體課記得簽到')),
-      up.length ? h('section', { class: 'card' }, h('h3', {}, '🗓️ 接下來的課'), h('ul', { class: 'seslist' }, up.slice(0, 6).map(sesRow)),
-        past.length ? h('details', {}, h('summary', {}, '已過的場次（' + past.length + '）'), h('ul', { class: 'seslist' }, past.map(sesRow))) : null) : null,
+      h('h1', { class: 'ptitle' }, '🏫 課程', h('small', {}, '線上課隨時上，實體課記得簽到')),
       years.map((y) => h('section', {}, h('h2', { class: 'stitle' }, y + ' 年度課程'),
         Object.keys(App.TYPE).map((type) => { const list = all.filter((c) => c.year === y && c.type === type); return list.length ? h('div', { class: 'cgrid' }, list.map(courseCard)) : null; }))),
       all.length ? null : h('p', { class: 'muted' }, '目前還沒有上架的課程。'),
@@ -87,12 +84,25 @@
         h('p', {}, h('a', { class: 'btn', href: '#library' }, '逛課程資料庫'))));
   });
 
+  /* 年度訓練計畫（學員看的版本）：全年場次、簽到與我的完成狀況 */
+  App.route(/^plan$/, () => {
+    const plans = App.tenant.plans || {}, ys = Object.keys(plans).sort(), today = App.ymd();
+    if (!ys.length) return h('div', { class: 'page' }, h('h1', { class: 'ptitle' }, '📅 年度訓練計畫'), h('p', { class: 'muted' }, '尚未設定年度計畫。'));
+    return h('div', { class: 'page' }, ys.reverse().map((y) => { const p = plans[y], ses = App.sessions(y);
+      const up = ses.filter((s) => s.date >= today), past = ses.filter((s) => s.date < today);
+      return h('section', {}, h('h1', { class: 'ptitle' }, '📅 ' + (p.title || y + ' 年度訓練計畫'), h('small', {}, p.approvedBy ? '已核准：' + p.approvedBy + ' ' + p.approvedDate : '待主管核准')),
+        (p.goals || []).length ? h('div', { class: 'card' }, h('h3', {}, '🎯 訓練目標'), h('ol', {}, p.goals.map((g) => h('li', {}, g)))) : null,
+        h('div', { class: 'card' }, h('h3', {}, '🗓️ 課程場次與簽到'), up.length ? h('ul', { class: 'seslist' }, up.map(sesRow)) : h('p', { class: 'muted' }, '今年度的場次都已結束。'),
+          past.length ? h('details', {}, h('summary', {}, '已過的場次（' + past.length + '）'), h('ul', { class: 'seslist' }, past.map(sesRow))) : null,
+          h('p', { class: 'hint' }, '實體課：掃描講師螢幕上的 QR Code，或按「簽到」輸入簽到碼。無法出席者請於期限內完成線上課程與課後測驗。'))); }));
+  });
+
   App.route(/^library$/, () => h('div', { class: 'page' },
     h('h1', { class: 'ptitle' }, '📖 課程資料庫', h('small', {}, 'Allan 顧問的課程、測驗與遊戲')),
     App.say('allan', 'smile', '這些是我歷年做的線上教材，各自是獨立的網站。想補強哪個主題就點進去；公司也可以把它們排進年度訓練計畫。'),
     App.LIBRARY.map((c) => h('section', {}, h('h2', { class: 'stitle' }, c.emo + ' ' + c.name),
       h('div', { class: 'tiles' }, c.items.map((x) => h('a', { class: 'tile', href: x.u, target: '_blank', rel: 'noopener' }, h('i', {}, x.e), h('b', {}, x.t), h('small', {}, x.d + (x.hours ? '｜約 ' + x.hours + ' 小時' : ''))))))),
-    h('p', { class: 'muted' }, '資料庫課程的課後測驗與證書以各課程網站為準；排入年度計畫的場次，可在「巷口教室」簽到留下紀錄。')));
+    h('p', { class: 'muted' }, '資料庫課程的課後測驗與證書以各課程網站為準；排入年度計畫的場次，可在「年度計畫」簽到留下紀錄。')));
 
   /* ---------- 課程介紹 ---------- */
   App.route(/^course\/([\w-]+)$/, async (id) => {
@@ -102,7 +112,7 @@
     const canQuiz = s.all || s.attended;
     const nda = c.type === 'onboarding' ? App.findRecords('nda')[0] : null;
     return h('div', { class: 'page course' },
-      h('p', {}, h('a', { href: '#courses' }, '← 巷口教室')),
+      h('p', {}, h('a', { href: '#courses' }, '← 全部課程')),
       h('section', { class: 'chero', style: { '--c': T.color } },
         h('span', { class: 'emo' }, c.emoji),
         h('div', {}, h('span', { class: 'tag' }, c.year + '｜' + T.emo + ' ' + T.name + '｜' + c.hours + ' 小時｜' + c.level), h('h1', {}, c.title), h('p', { class: 'sub' }, c.subtitle), h('p', {}, F(c.summary)),
@@ -376,7 +386,7 @@
         h('p', { class: 'nm' }, me.name), h('p', {}, me.empId + (me.dept ? '｜' + me.dept : '')),
         h('p', {}, '已完成 ' + c.year + ' 年度' + App.TYPE[c.type].name + '課程'), h('h2', {}, c.emoji + ' ' + c.title),
         h('p', {}, '訓練時數 ' + c.hours + ' 小時｜課後測驗 ' + st.score + ' 分｜' + App.ymd(new Date(st.p.quiz.ts))),
-        h('div', { class: 'cert-foot' }, App.charImg('allan', 'smile'), h('p', {}, '講師：Allan Lo 顧問 與 AI 小助手阿拉蕾', h('br'), h('small', {}, '資安巷口｜資安認知課程平台')), App.charImg('arale', 'thumb')))),
+        h('div', { class: 'cert-foot' }, App.charImg('allan', 'smile'), h('p', {}, '講師：Allan Lo 顧問 與 AI 小助手阿拉蕾', h('br'), h('small', {}, '資安學堂｜企業資安教育訓練平台')), App.charImg('arale', 'thumb')))),
       h('p', { class: 'cta noprint' }, h('button', { class: 'btn primary', onclick: () => window.print() }, '🖨️ 列印／存成 PDF'), h('a', { class: 'btn', href: '#course/' + id }, '回課程')));
   });
 
@@ -386,7 +396,7 @@
     const box = h('div', { class: 'page narrow' });
     if (done) {
       box.append(h('h1', { class: 'ptitle' }, '🤐 ' + (n.title || '保密切結書')), App.say('arale', 'thumb', done.name + ' 已於 ' + App.fmtTime(done.ts) + ' 完成線上簽署。'),
-        App.store.get('ndaSig') ? h('img', { class: 'sigimg', src: App.store.get('ndaSig'), alt: '簽名' }) : null, h('p', {}, h('a', { class: 'btn', href: '#courses' }, '回巷口教室')));
+        App.store.get('ndaSig') ? h('img', { class: 'sigimg', src: App.store.get('ndaSig'), alt: '簽名' }) : null, h('p', {}, h('a', { class: 'btn', href: '#courses' }, '回課程')));
       return box;
     }
     const cv = h('canvas', { class: 'sig', width: 600, height: 180, 'aria-label': '簽名區' });

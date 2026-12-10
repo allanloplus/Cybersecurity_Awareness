@@ -1,4 +1,4 @@
-/* 資安巷口：共用核心（DOM 小工具、企業設定、學員資料與紀錄、路由）。純靜態網站，沒有建置步驟。 */
+/* 資安學堂（企業資安教育訓練平台）：共用核心（DOM 小工具、企業設定、學員資料與紀錄、路由）。純靜態網站，沒有建置步驟。 */
 (function () {
   'use strict';
   const App = (window.App = {});
@@ -243,12 +243,12 @@
     }
   };
   App.LEVELS = [
-    { xp: 0, name: '巷口新住戶' }, { xp: 50, name: '巡守隊員' }, { xp: 150, name: '資安鄰長' },
-    { xp: 300, name: '資安里長' }, { xp: 600, name: '巷口守護神' }
+    { xp: 0, name: '資安新生' }, { xp: 50, name: '資安學員' }, { xp: 150, name: '資安小老師' },
+    { xp: 300, name: '資安種子講師' }, { xp: 600, name: '資安守護者' }
   ];
   App.BADGES = [
-    { id: 'streak3', emo: '🔥', name: '連續三天', how: '連續 3 天來巷口' },
-    { id: 'streak7', emo: '🌟', name: '一週全勤', how: '連續 7 天來巷口' },
+    { id: 'streak3', emo: '🔥', name: '連續三天', how: '連續 3 天來學習' },
+    { id: 'streak7', emo: '🌟', name: '一週全勤', how: '連續 7 天來學習' },
     { id: 'xp100', emo: '💯', name: '百點達人', how: '累積 100 資安點數' },
     { id: 'xp500', emo: '🏆', name: '五百點傳說', how: '累積 500 資安點數' },
     { id: 'firstquiz', emo: '📝', name: '初試啼聲', how: '第一次通過課後測驗' },
@@ -331,7 +331,7 @@
         if (view) { app.replaceChildren(view); window.scrollTo(0, 0); }
       } catch (e) {
         console.error(e);
-        app.replaceChildren(h('div', { class: 'page narrow' }, App.say('arale', 'cry', '這一頁打不開：' + e.message), h('p', {}, h('a', { class: 'btn', href: '#home' }, '回巷口'))));
+        app.replaceChildren(h('div', { class: 'page narrow' }, App.say('arale', 'cry', '這一頁打不開：' + e.message), h('p', {}, h('a', { class: 'btn', href: '#home' }, '回首頁'))));
       }
       App.renderTop();
       return;
@@ -340,11 +340,12 @@
   };
 
   /* ---------- 頁首／頁尾 ---------- */
-  const NAV = [['home', '🏮', '巷口'], ['today', '🥐', '今日新鮮事'], ['courses', '🏫', '課程'], ['games', '🎪', '遊樂場'], ['rules', '📌', '公佈欄'], ['me', '🎒', '我的']];
+  const NAV = [['home', '🎓', '我的訓練'], ['courses', '🏫', '課程'], ['plan', '📅', '年度計畫'], ['rules', '📌', '政策與守則'], ['break', '☕', '下課十分鐘'], ['me', '🎒', '學習護照']];
+  const NAV_OF = { course: 'courses', play: 'courses', quiz: 'courses', cert: 'courses', library: 'courses', nda: 'courses', checkin: 'plan', today: 'break', games: 'break', game: 'break', more: 'break' };
   App.renderTop = function () {
-    const t = App.tenant, me = App.me(), g = App.game.state(), cur = document.body.dataset.route;
+    const t = App.tenant, me = App.me(), g = App.game.state(), r0 = document.body.dataset.route, cur = NAV_OF[r0] || r0;
     App.$('#top').replaceChildren(
-      h('a', { class: 'brand', href: '#home' }, h('span', { class: 'lantern' }, '🏮'), h('span', {}, h('b', {}, '資安巷口'), h('small', {}, t ? t.logo + ' ' + t.short : ''))),
+      h('a', { class: 'brand', href: '#home' }, h('span', { class: 'lantern' }, '🎓'), h('span', {}, h('b', {}, '資安學堂'), h('small', {}, t ? t.logo + ' ' + t.short + '｜資安教育訓練' : ''))),
       h('nav', { class: 'nav', 'aria-label': '主選單' }, NAV.map(([r, e, n]) => h('a', { href: '#' + r, class: cur === r ? 'on' : null, 'aria-current': cur === r ? 'page' : null }, h('i', {}, e), h('span', {}, n)))),
       h('a', { class: 'me-chip', href: '#me', title: '我的學習護照' }, h('span', { class: 'fire' }, '🔥' + (g.streak || 0)), h('span', { class: 'xp' }, '⭐' + g.xp), h('span', { class: 'nm' }, me ? me.name : '訪客')));
   };
@@ -352,7 +353,7 @@
     const t = App.tenant;
     App.$('#foot').replaceChildren(
       h('p', {}, '創意規劃：', h('a', { href: 'https://www.123hi.org/', target: '_blank', rel: 'noopener' }, 'Allan Lo 顧問'), '｜角色：Allan 顧問與 AI 小助手阿拉蕾｜課程內容由 AI 依公開資安情資與法規生成，經顧問審閱'),
-      h('p', {}, t ? '目前企業：' + t.name + '　' : '', h('a', { href: '#admin' }, '🏛️ 里長辦公室（管理）'),
+      h('p', {}, t ? '目前企業：' + t.name + '　' : '', h('a', { href: '#admin' }, '⚙️ 訓練管理（承辦人／講師）'),
         (window.TENANT_LIST || []).length > 1 ? h('span', {}, '　切換示範企業：', (window.TENANT_LIST || []).map((id) => h('a', { href: '?t=' + id + '#home', class: 'tswitch' + (id === App.tenantId ? ' on' : '') }, id))) : null));
   };
 
@@ -363,7 +364,7 @@
       App.$('#app').replaceChildren(h('p', { class: 'boot' }, '讀不到企業設定：' + e.message));
       return;
     }
-    document.title = '資安巷口｜' + App.tenant.short + ' 資安認知課程平台';
+    document.title = App.tenant.short + ' 資安教育訓練平台｜資安學堂';
     App.game.visit();
     App.renderFoot();
     window.addEventListener('hashchange', App.render);
