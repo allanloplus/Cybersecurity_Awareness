@@ -247,3 +247,5 @@ select { max-width: 100%; } .admin .card { overflow-x: auto; } .board { max-heig
 .breakbar { background: var(--paper); border-style: dashed; box-shadow: none; } .breakbar .say { margin: 4px 0; } .breakbar .say .char { width: 60px; }
 .brand .lantern { animation: none; }
 @media (max-width: 760px) { .hero { flex-direction: column; align-items: stretch; padding: 16px 16px 0; } .hero .duo { justify-content: center; } .hero .duo .allan { height: 130px; } .hero .duo .arale { height: 106px; } .hero-txt { padding-bottom: 0; } }
+.howto { margin: 8px 0; padding: 10px 12px 10px 2em; background: #fff; border: 2px dashed var(--ink); border-radius: 12px; font-size: 14px; } .howto li { margin: 2px 0; }
+.dialog-form .alt { margin: 14px 0 0; padding-top: 10px; border-top: 2px dashed rgba(27, 35, 64, .25); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

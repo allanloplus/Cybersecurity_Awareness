@@ -9,7 +9,7 @@
     const p = App.progress(meta.id);
     const seen = Object.keys(p.units || {}).length;
     const pass = !!(p.quiz && p.quiz.pass);
-    const attended = App.findRecords('checkin', (r) => r.courseId === meta.id && !String(r.sessionId).startsWith('ONLINE-')).length > 0;   /* 線上自學的自動簽到不算出席 */
+    const attended = App.findRecords('checkin', (r) => r.courseId === meta.id && !/^線上/.test(r.mode || '')).length > 0;   /* 只有實體課簽到算出席；線上報到與線上自學仍須看完單元 */
     const all = seen >= (meta.units || 0);
     return { seen, total: meta.units || 0, pass, attended, all, done: pass && (all || attended), score: p.quiz ? p.quiz.score : undefined, p };
   };
@@ -21,18 +21,33 @@
     App.addRecord('checkin', { courseId: ses.courseId || ses.libId, sessionId: ses.id, mode: mode || ses.mode, date: ses.date });
     App.game.addXp(10, '完成簽到');
   };
+  /* 場次有沒有實體課：有才需要講師公布的簽到碼；純線上梯次直接報到 */
+  const onsite = (s) => /實體/.test(s.mode || '');
   function checkinDialog(ses) {
     App.needMe(() => {
-      const inp = h('input', { placeholder: '講師公布的簽到碼', autocomplete: 'off', maxlength: 20 });
-      const msg = h('p', { class: 'hint' }, '實體課請掃描講師螢幕上的 QR Code，或輸入簽到碼。');
-      const dlg = App.dialog(h('form', { class: 'dialog-form', onsubmit: (e) => {
+      const head = [h('h2', {}, onsite(ses) ? '✍️ 實體課簽到' : '✍️ 線上梯次報到'), h('p', {}, h('b', {}, sesTitle(ses)), h('br'), ses.date + ' ' + (ses.time || '') + '｜' + ses.mode + (ses.place ? '｜' + ses.place : ''))];
+      const online = () => { App.checkin(ses, '線上'); dlg.close(); App.render(); };
+      let dlg;
+      if (!onsite(ses)) {
+        dlg = App.dialog(h('div', { class: 'dialog-form' }, ...head,
+          h('p', {}, '這一梯次是線上課，不需要簽到碼。按下「報到」會記錄你參加這一梯次，接著請看完所有單元並通過課後測驗。'),
+          h('div', { class: 'dialog-actions' }, h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, '取消'), h('button', { type: 'button', class: 'btn primary', onclick: online }, '報到'))));
+        return;
+      }
+      const inp = h('input', { placeholder: '例如 AB12CD', autocomplete: 'off', maxlength: 20 });
+      const msg = h('p', { class: 'hint' }, '');
+      const hybrid = /線上/.test(ses.mode || '');
+      dlg = App.dialog(h('form', { class: 'dialog-form', onsubmit: (e) => {
         e.preventDefault();
-        if (inp.value.trim().toUpperCase() !== String(ses.code || '').toUpperCase()) { msg.textContent = '簽到碼不對，請再確認一次。'; msg.classList.add('err'); return; }
-        App.checkin(ses);
+        if (inp.value.trim().toUpperCase() !== String(ses.code || '').toUpperCase()) { msg.textContent = '簽到碼不對。請看講師投影的畫面，或請講師再念一次。'; msg.classList.add('err'); return; }
+        App.checkin(ses, '實體');
         dlg.close();
         App.render();
-      } }, h('h2', {}, '✍️ 線上簽到'), h('p', {}, ses.date + ' ' + (ses.time || '') + '｜' + sesTitle(ses)), h('label', { class: 'field' }, h('span', {}, '簽到碼'), inp), msg,
-        h('div', { class: 'dialog-actions' }, h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, '取消'), h('button', { class: 'btn primary' }, '簽到'))));
+      } }, ...head,
+        h('ol', { class: 'howto' }, h('li', {}, h('b', {}, '簽到碼哪裡來？'), '上課時講師會把 QR Code 和簽到碼投影在螢幕上。'), h('li', {}, h('b', {}, '最快的方式：'), '用手機掃那個 QR Code，不必輸入簽到碼。'), h('li', {}, h('b', {}, '不方便掃碼：'), '在下面輸入螢幕上的簽到碼。')),
+        h('label', { class: 'field' }, h('span', {}, '講師公布的簽到碼'), inp), msg,
+        h('div', { class: 'dialog-actions' }, h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, '取消'), h('button', { class: 'btn primary' }, '簽到')),
+        hybrid ? h('p', { class: 'alt' }, '不在現場、改上線上課？', h('button', { type: 'button', class: 'btn small', onclick: online }, '線上報到（不需簽到碼）')) : null));
     }, '簽到需要你的姓名與員工編號。');
   }
   const sesTitle = (s) => { const m = s.courseId ? App.courseMeta(s.courseId) : App.libItem(s.libId); return m ? (m.title || m.t) : (s.courseId || s.libId); };
@@ -43,7 +58,7 @@
       h('span', { class: 'when' }, h('b', {}, s.date.slice(5).replace('-', '/')), h('small', {}, s.time || '')),
       h('span', { class: 'what' }, lib ? h('a', { href: lib.u, target: '_blank', rel: 'noopener' }, sesTitle(s) + ' ↗') : h('a', { href: '#course/' + s.courseId }, sesTitle(s)),
         h('small', {}, s.mode + '｜' + (s.place || '') + (s.instructor ? '｜' + s.instructor : '')), s.note ? h('small', { class: 'muted' }, s.note) : null),
-      ok ? h('span', { class: 'pill ok' }, '已簽到') : h('button', { class: 'btn small', onclick: () => checkinDialog(s) }, '簽到'));
+      ok ? h('span', { class: 'pill ok' }, ok.mode === '線上' ? '已報到' : '已簽到') : h('button', { class: 'btn small', onclick: () => checkinDialog(s) }, onsite(s) ? '簽到' : '線上報到'));
   }
   /* 掃 QR Code 進來：#checkin/<場次>/<簽到碼> */
   App.route(/^checkin\/([^/]+)\/?(.*)$/, (sid, code) => {
@@ -57,7 +72,7 @@
         ok ? App.say('arale', 'cheer', ok.name + ' 簽到成功！時間 ' + App.fmtTime(ok.ts) + '。上課加油！')
           : String(code).toUpperCase() !== String(ses.code || '').toUpperCase() ? App.say('arale', 'confused', '簽到碼不正確，請重新掃描講師螢幕上的 QR Code。')
             : h('div', {}, App.say('arale', 'explain', me ? me.name + '，按下面的按鈕完成簽到。' : '先告訴阿拉蕾你是誰，再按簽到。'),
-              h('p', {}, h('button', { class: 'btn primary big', onclick: () => App.needMe(() => { App.checkin(ses); paint(); }) }, '我要簽到'))),
+              h('p', {}, h('button', { class: 'btn primary big', onclick: () => App.needMe(() => { App.checkin(ses, onsite(ses) ? '實體' : '線上'); paint(); }) }, '我要簽到'))),
         h('p', {}, ses.courseId ? h('a', { class: 'btn', href: '#course/' + ses.courseId }, '前往課程') : null, ' ', h('a', { class: 'btn ghost', href: '#home' }, '回首頁')));
     };
     paint();
