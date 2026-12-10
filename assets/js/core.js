@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const App = (window.App = {});
-  const VER = '20261210s';
+  const VER = '20261210t';
 
   /* ---------- DOM ---------- */
   App.h = function h(tag, attrs, ...kids) {
@@ -99,6 +99,8 @@
     if (App.backendUrl()) {   /* 有紀錄後端：年度計畫以後端為準。有快取就先用，背景更新；第一次則等一下 */
       const fresh = App.loadPlans().then((changed) => { if (changed && App.started && !/^#?(play|quiz|nda|game)/.test(location.hash)) App.render(); });
       if (!App.store.get('plansRemote') || App.store.get('authOn', null) === null) await Promise.race([fresh, new Promise((ok) => setTimeout(ok, 3500))]);
+      /* 已登入：背景更新自己的紀錄與應訓課程（承辦人可能改了應訓名單） */
+      if (App.store.get('session', null)) fresh.then(() => App.session() && App.pullMine()).then(() => { if (App.started && !/^#?(play|quiz|nda|game|admin)/.test(location.hash)) App.render(); }).catch(() => {});
     }
     return App.tenant;
   };
@@ -199,6 +201,15 @@
   const post = async (body) => (await fetch(App.backendUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ tenant: App.tenantId }, body)) })).json();
   App.post = post;
   /* 登入後從後端取回自己的紀錄，還原課程進度（換裝置也看得到） */
+  /* 這門課是不是登入者的應訓課程：承辦人有指定名單就看名單，沒有就依名冊上的類別 */
+  App.required = function (m) {
+    const s = App.authOn() ? App.session() : null;
+    if (!s || !m) return false;
+    const a = s.assigned || {}, g = (s.me && s.me.group) || '';
+    if (Object.prototype.hasOwnProperty.call(a, m.id)) return !!a[m.id];
+    return m.type === 'annual' ? true : m.type === 'pro' ? /資訊|資安|IT|MIS|專業/i.test(g) : m.type === 'onboarding' ? /新進|新人/.test(g) : false;
+  };
+  App.reqPill = (m) => (App.required(m) ? h('span', { class: 'pill req', title: '這是你的應訓課程' }, '📌 應訓') : null);
   App.pullMine = async function () {
     const s = App.session();
     if (!s) return;
@@ -209,7 +220,7 @@
     const mineLocal = App.records().filter((r) => !recs.some((x) => x.id === r.id));   /* 剛產生、還沒送出的 */
     App.store.set('records', recs.concat(mineLocal));
     App.store.set('synced', recs.map((r) => r.id));
-    App.store.set('session', Object.assign({}, s, { me: out.me }));
+    App.store.set('session', Object.assign({}, s, { me: out.me, assigned: out.assigned || s.assigned || {} }));
     const prog = {};
     const P = (id) => (prog[id] = prog[id] || { units: {} });
     recs.forEach((r) => {
@@ -228,7 +239,7 @@
     const enter = async () => {
       const out = found; found = null;
       App.wipeUser();
-      App.store.set('session', { me: out.me, token: out.token, exp: out.exp });
+      App.store.set('session', { me: out.me, token: out.token, exp: out.exp, assigned: out.assigned || {} });
       await App.pullMine().catch(() => {});
       dlg.close(); App.renderTop();
       App.toast('嗨，' + out.me.name + '！已登入');

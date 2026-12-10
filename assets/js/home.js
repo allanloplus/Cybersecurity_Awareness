@@ -106,11 +106,13 @@
     const T = App.TYPE[type], st = list.map((m) => [m, App.courseState(m)]);
     const done = st.filter(([, s]) => s.done).length;
     const need = { onboarding: '到職當天完成・上課日期自行登記', annual: '每年至少 1 次・3 小時', pro: '每年至少 4 門・每門 3 小時' }[type];
-    const next = st.find(([, s]) => !s.done);
+    const req = st.filter(([m]) => App.required(m)), reqDone = req.filter(([, s]) => s.done).length;
+    const next = req.find(([, s]) => !s.done) || st.find(([, s]) => !s.done);
     return h('div', { class: 'mission' + (done === list.length && list.length ? ' done' : ''), style: { '--c': T.color } },
       h('div', { class: 'm-head' }, h('span', { class: 'emo' }, T.emo), h('div', {}, h('h3', {}, T.name + '課程'), h('small', {}, need)), h('b', { class: 'count' }, done + ' / ' + list.length)),
-      h('ul', {}, st.map(([m, s]) => h('li', { class: s.done ? 'ok' : '' }, h('a', { href: '#course/' + m.id }, (s.done ? '✅ ' : s.seen || s.attended ? '▶ ' : '○ ') + m.title),
+      h('ul', {}, st.map(([m, s]) => h('li', { class: s.done ? 'ok' : '' }, h('a', { href: '#course/' + m.id }, (s.done ? '✅ ' : s.seen || s.attended ? '▶ ' : '○ ') + m.title), App.reqPill(m),
         h('small', {}, s.done ? s.score + ' 分' : s.seen ? s.seen + '/' + s.total + ' 單元' : s.attended ? '待測驗' : m.hours + ' 小時')))),
+      App.session() && App.authOn() ? h('p', { class: 'reqline' }, req.length ? '📌 你的應訓課程 ' + req.length + ' 門，已完訓 ' + reqDone + ' 門' : '這一類沒有指定你要上的課，歡迎自行選修') : null,
       next ? h('a', { class: 'btn small primary', href: '#course/' + next[0].id }, next[1].seen ? '繼續上課' : '開始上課') : list.length ? h('span', { class: 'pill ok' }, '全部完訓') : h('small', { class: 'muted' }, '尚未上架'));
   }
   App.route(/^home$/, () => {

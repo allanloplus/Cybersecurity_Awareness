@@ -202,7 +202,7 @@
   function courseCard(m) {
     const s = App.courseState(m), T = App.TYPE[m.type];
     return h('div', { class: 'ccard-wrap' }, h('a', { class: 'ccard', href: '#course/' + m.id, style: { '--c': T.color } },
-      h('span', { class: 'emo' }, m.emoji), h('span', { class: 'tag' }, T.emo + ' ' + T.name + '｜' + m.hours + ' 小時'),
+      h('span', { class: 'emo' }, m.emoji), h('span', { class: 'tag' }, T.emo + ' ' + T.name + '｜' + m.hours + ' 小時'), App.reqPill(m),
       h('b', {}, m.title), h('small', {}, m.subtitle),
       h('span', { class: 'bar' }, h('i', { style: { width: (s.done ? 100 : Math.round((s.seen / Math.max(1, s.total)) * 90)) + '%' } })),
       h('span', { class: 'st' }, s.done ? '✅ 已完訓' : s.seen ? '已看 ' + s.seen + '/' + s.total + ' 單元' : s.attended ? '已簽到，待測驗' : '尚未開始')),
@@ -251,7 +251,7 @@
       h('p', {}, h('a', { href: '#courses' }, '← 全部課程')), App.guestBar(),
       h('section', { class: 'chero', style: { '--c': T.color } },
         h('span', { class: 'emo' }, c.emoji),
-        h('div', {}, h('span', { class: 'tag' }, c.year + '｜' + T.emo + ' ' + T.name + '｜' + c.hours + ' 小時｜' + c.level), h('h1', {}, c.title), h('p', { class: 'sub' }, c.subtitle), h('p', {}, F(c.summary)),
+        h('div', {}, h('span', { class: 'tag' }, c.year + '｜' + T.emo + ' ' + T.name + '｜' + c.hours + ' 小時｜' + c.level), App.reqPill(c), h('h1', {}, c.title), h('p', { class: 'sub' }, c.subtitle), h('p', {}, F(c.summary)),
           h('p', { class: 'muted' }, '對象：' + c.audience),
           h('p', { class: 'cta' },
             h('a', { class: 'btn primary big', href: playHref, onclick: onb && !cd && !App.isGuest() ? (e) => { e.preventDefault(); classDateDialog(c, () => App.go(playHref)); } : null }, s.seen === 0 ? '▶ 開始上課' : next < 0 ? '↺ 重看課程' : '▶ 繼續第 ' + (next + 1) + ' 單元'),

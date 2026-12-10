@@ -274,3 +274,5 @@ select { max-width: 100%; } .admin .card { overflow-x: auto; } .board { max-heig
 .picklist { max-height: 42vh; overflow: auto; border: var(--line); border-radius: 10px; padding: 6px 10px; background: #fff; } .picklist label { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px dashed rgba(27, 35, 64, .15); flex-wrap: wrap; } .picklist input { width: auto; } .picklist small { opacity: .7; }
 
 .logout-btn { flex: none; margin-left: 6px; padding: 4px 10px; border-radius: 999px; border: 2px solid var(--ink); background: var(--yellow); font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; }
+
+.pill.req { background: var(--coral); color: #fff; margin-left: 0; } .ccard .pill.req { align-self: flex-start; } .mission li .pill.req { margin-left: 6px; font-size: 11px; } .reqline { margin: 6px 0; font-size: 13px; font-weight: 700; }

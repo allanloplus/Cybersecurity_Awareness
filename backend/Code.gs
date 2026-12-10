@@ -1,5 +1,5 @@
 /**
- * 資安學堂｜紀錄後端（Google Apps Script + Google 試算表）第 6 版
+ * 資安學堂｜紀錄後端（Google Apps Script + Google 試算表）第 7 版
  *
  * - records 工作表：簽到、測驗、簽收、簽署、完訓與瀏覽紀錄。員工登入後送出的紀錄標為 employee（姓名與部門以名冊為準）；
  *   沒登入的是 guest（訪客），只會有瀏覽紀錄，不列入員工統計。每筆都帶連線 IP 與地區（由瀏覽器查詢後回報）。
@@ -11,7 +11,7 @@
  * 部署步驟見 backend/README.md。每家企業各自部署一份，資料留在該企業自己的 Google 帳號。
  */
 var ADMIN_KEY = '請改成一組長的隨機字串';   // 管理區載入紀錄、上傳名冊、儲存年度計畫時輸入；不要寫進網站設定檔
-var VERSION = 6;
+var VERSION = 7;
 var SHEET = 'records';
 var COLS = ['id', 'ts', 'time', 'tenant', 'type', 'name', 'empId', 'dept', 'email', 'courseId', 'sessionId', 'mode', 'date', 'score', 'pass', 'attempt', 'wrong', 'doc', 'signed', 'hours', 'approver',
   'role', 'unit', 'ip', 'region'];
@@ -65,6 +65,13 @@ function findMember_(tenant, empId) {
   for (var i = 0; i < rows.length; i++) if (nid_(rows[i][1]) === id) return { empId: nid_(rows[i][1]), name: String(rows[i][2]), dept: String(rows[i][3]), group: String(rows[i][4]), email: String(rows[i][5]) };
   return null;
 }
+/* 這位員工在「有指定應訓名單」的課程裡是否應訓：{ 課程代號: true／false }；沒指定名單的課程不列出，由網站依類別判斷 */
+function assigned_(tenant, empId) {
+  var v = docSheet_().getDataRange().getValues(), out = {};
+  v.shift();
+  v.forEach(function (r) { if (String(r[0]) === tenant && /^target:/.test(String(r[1]))) { try { out[String(r[1]).slice(7)] = (JSON.parse(r[2]).ids || []).map(nid_).indexOf(empId) >= 0; } catch (x) {} } });
+  return out;
+}
 function publicMember_(m) { return { empId: m.empId, name: m.name, dept: m.dept, group: m.group, email: m.email }; }
 
 /* ---------- 登入憑證：empId 與到期時間，用金鑰簽章；改 ADMIN_KEY 會讓所有人重新登入 ---------- */
@@ -95,7 +102,7 @@ function doPost(e) {
       var m = findMember_(tenant, body.empId);
       if (!m) return json_({ ok: false, error: '名單上找不到這個員工代號，請確認後再試，或洽訓練承辦人' });
       var t = makeToken_(tenant, m.empId);
-      return json_({ ok: true, me: publicMember_(m), token: t.token, exp: t.exp });
+      return json_({ ok: true, me: publicMember_(m), token: t.token, exp: t.exp, assigned: assigned_(tenant, m.empId) });
     }
     /* 員工讀取自己的紀錄（換裝置時還原進度） */
     if (body.action === 'my') {
@@ -104,7 +111,7 @@ function doPost(e) {
       var v = sheet_().getDataRange().getValues(), head = v.shift();
       var mine = v.map(function (row) { var o = {}; head.forEach(function (h, i) { o[h] = row[i]; }); return o; })
         .filter(function (r) { return r.tenant === tenant && r.role === 'employee' && nid_(r.empId) === who.empId; });
-      return json_({ ok: true, me: publicMember_(who), records: mine });
+      return json_({ ok: true, me: publicMember_(who), records: mine, assigned: assigned_(tenant, who.empId) });
     }
     /* 承辦人批次上傳名冊：以送來的名單取代這家企業原有的名冊 */
     if (body.action === 'saveRoster') {
