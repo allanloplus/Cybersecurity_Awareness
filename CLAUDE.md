@@ -34,6 +34,11 @@
 5. 角色表情：Allan `smile laugh think trouble surprise point wink shock`；阿拉蕾 `laugh think surprise confused explain cry thumb cheer`。
 6. 企業提供的文件是客戶資料，公開前先向 Allan 確認。
 
+## 發布（Allan 已授權，2026/12/10）
+
+- GitHub Pages 從預設分支 `claude/festive-maxwell-fiahjq` 發佈（https://allanloplus.github.io/Cybersecurity_Awareness/）。
+- **修改完成並通過下方檢查後，直接推送到發佈分支上線，不需要再詢問。** 不可 force push；改了 `assets/` 的檔案要換 `index.html` 與 `core.js` 的版本號。
+
 ## 發布前檢查
 
 - `node tools/publish.mjs`（內含格式檢查）與 `node --check assets/js/*.js`。
