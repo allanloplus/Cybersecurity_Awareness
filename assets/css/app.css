@@ -255,3 +255,4 @@ select { max-width: 100%; } .admin .card { overflow-x: auto; } .board { max-heig
 .notice-opts { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 8px 0; font-size: 14px; } .notice-opts select { max-width: 100%; } .share details { margin: 10px 0; } .share details summary { cursor: pointer; font-weight: 700; }
 .printbar { margin: 0; padding: 10px 16px; background: var(--yellow); border-bottom: var(--line); font-size: 14px; } .printwin #app { padding: 16px; } .field textarea { display: block; } .field small.hint { display: block; font-weight: 500; }
 @media print { input[type=date]::-webkit-calendar-picker-indicator { display: none; } }
+.showbar { margin: 10px 0; padding: 8px 12px; border: 2px dashed var(--ink); border-radius: 12px; background: #fff; font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; } .showbar.on { background: #e8fbf0; border-style: solid; } .showbar .btn { margin-left: 6px; }

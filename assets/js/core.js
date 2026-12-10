@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const App = (window.App = {});
-  const VER = '20261210j';
+  const VER = '20261210k';
 
   /* ---------- DOM ---------- */
   App.h = function h(tag, attrs, ...kids) {
@@ -344,10 +344,16 @@
   /* 企業年度計畫中的場次 */
   /* 新進人員課程不排場次：新人到職當日自行上課，並自行登記上課日期 */
   App.selfPaced = (id) => !!id && (App.courseMeta(id) || {}).type === 'onboarding';
-  App.sessions = function (year) {
+  /* 前台只顯示今年度與明年度的計畫；承辦人可在管理區逐一指定顯示或隱藏（plan.show = true／false） */
+  App.planShown = function (y) {
+    const p = ((App.tenant && App.tenant.plans) || {})[y] || {}, now = App.now().getFullYear();
+    return typeof p.show === 'boolean' ? p.show : (+y === now || +y === now + 1);
+  };
+  /* all = true：含前台不顯示的計畫（管理區、掃碼簽到用） */
+  App.sessions = function (year, all) {
     const plans = (App.tenant && App.tenant.plans) || {};
     const out = [];
-    for (const [y, p] of Object.entries(plans)) if (!year || +y === +year) (p.sessions || []).forEach((s) => { if (!App.selfPaced(s.courseId)) out.push(Object.assign({ year: +y }, s)); });
+    for (const [y, p] of Object.entries(plans)) if ((!year || +y === +year) && (all || App.planShown(y))) (p.sessions || []).forEach((s) => { if (!App.selfPaced(s.courseId)) out.push(Object.assign({ year: +y }, s)); });
     return out.sort((a, b) => a.date.localeCompare(b.date));
   };
 

@@ -32,6 +32,7 @@ window.TENANTS["demo"] = Object.assign(window.TENANTS["demo"] || {}, {
   /* 年度訓練計畫與場次：可在平台「訓練管理」編輯後匯出貼回這裡 */
   plans: {
     2026: {   /* 補建的計畫：場次請依實際辦理的日期填入 */
+      /* 可加 show: true／false 指定前台要不要顯示；不寫時，前台只顯示今年度與明年度的計畫 */
       docNo: 'ISMS-L4-22',
       title: '2026 年度資訊安全管理訓練計畫（補）',
       preparedBy: '資訊安全工作小組',

@@ -53,7 +53,7 @@
   function planTab() {
     const ys = Object.keys(plans()).sort();
     if (!year || !plans()[year]) {   /* 預設顯示接下來有場次的年度；沒有的話顯示最後一個排了場次的年度 */
-      const up = App.sessions().find((s) => s.date >= App.ymd()), has = ys.filter((y) => (plans()[y].sessions || []).length);
+      const up = App.sessions(null, true).find((s) => s.date >= App.ymd()), has = ys.filter((y) => (plans()[y].sessions || []).length);
       year = (up && String(up.year)) || has[has.length - 1] || ys[ys.length - 1] || String(App.now().getFullYear() + 1);
     }
     const p = plans()[year] || { title: year + ' 年度資訊安全訓練計畫', preparedBy: '', approverRole: '主管', approvedBy: '', approvedDate: '', goals: [], sessions: [] };
@@ -66,10 +66,14 @@
     p.sessions.forEach((s) => { const m = s.courseId && App.courseMeta(s.courseId); if (m) types[m.type] += 1; });
     const proN = new Set(p.sessions.map((s) => s.courseId).filter((id) => (App.courseMeta(id) || {}).type === 'pro')).size;
     return h('div', {},
-      h('div', { class: 'noprint toolbar' }, h('label', {}, '年度 ', h('select', { onchange: (e) => { year = e.target.value; App.render(); } }, ys.map((y) => h('option', { value: y, selected: y === year }, y)))),
+      h('div', { class: 'noprint toolbar' }, h('label', {}, '年度 ', h('select', { onchange: (e) => { year = e.target.value; App.render(); } }, ys.map((y) => h('option', { value: y, selected: y === year }, y + (App.planShown(y) ? '' : '（前台不顯示）'))))),
         h('button', { class: 'btn small primary', onclick: () => planDialog() }, '＋ 新增年度計畫'), h('button', { class: 'btn small', onclick: () => planDialog(p) }, '✏️ 編輯計畫資訊'),
         h('button', { class: 'btn small', onclick: () => App.print() }, '🖨️ 列印計畫表'), h('button', { class: 'btn small', onclick: () => exportPlan(p) }, '匯出設定（貼回 tenant.js）'),
         App.store.get('planOverride') ? h('button', { class: 'btn small ghost', onclick: () => { App.confirm('放棄這台裝置上的調整（含新增的年度計畫），回到企業設定檔的內容？').then((ok) => { if (ok) { App.store.del('planOverride'); location.reload(); } }); } }, '還原為設定檔內容') : null),
+      h('p', { class: 'noprint showbar' + (App.planShown(year) ? ' on' : '') },
+        h('label', {}, h('input', { type: 'checkbox', checked: App.planShown(year), onchange: (e) => { p.show = e.target.checked; savePlan(year, p); App.render(); } }), ' 在前台顯示這份計畫（學員的「年度計畫」頁、首頁的接下來的課、課程頁的場次）'),
+        h('small', { class: 'muted' }, typeof p.show === 'boolean' ? '已手動設定。' : '未設定時，前台只顯示今年度與明年度的計畫。',
+          typeof p.show === 'boolean' ? h('button', { class: 'btn small ghost', onclick: () => { delete p.show; savePlan(year, p); App.render(); } }, '改回自動') : null)),
       h('div', { class: 'sheet' },
         h('h2', {}, App.tenant.name), h('h3', {}, p.title + (p.docNo ? '（' + p.docNo + '）' : '')),
         h('h4', {}, '一、訓練目標'), h('ol', {}, (p.goals || []).map((g) => h('li', {}, g))),
@@ -107,7 +111,7 @@
 
   /* 場次簽到：QR Code 投影給學員掃描 */
   function qrTab() {
-    const ses = App.sessions();
+    const ses = App.sessions(null, true);
     if (!ses.length) return h('p', { class: 'muted' }, '年度計畫還沒有場次。');
     const today = App.ymd();
     if (!sesPick || !ses.find((s) => s.id === sesPick)) sesPick = (ses.find((s) => s.date >= today) || ses[ses.length - 1]).id;

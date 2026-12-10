@@ -103,7 +103,7 @@
   }
   /* 掃 QR Code 進來：#checkin/<場次>/<簽到碼> */
   App.route(/^checkin\/([^/]+)\/?(.*)$/, (sid, code) => {
-    const ses = App.sessions().find((s) => s.id === sid);
+    const ses = App.sessions(null, true).find((s) => s.id === sid);
     const box = h('div', { class: 'page narrow' });
     if (!ses) { box.append(App.say('arale', 'confused', '找不到這個場次，請向講師確認 QR Code。')); return box; }
     const paint = () => {
@@ -157,7 +157,7 @@
   };
   App.shareCourse = async function (m, sesId) {
     const c = await App.loadCourse(m.id), url = App.courseUrl(c);
-    const list = App.sessions().filter((x) => x.courseId === c.id), today = App.ymd();
+    const list = App.sessions(null, true).filter((x) => x.courseId === c.id && (App.planShown(x.year) || x.id === sesId)), today = App.ymd();
     let ses = list.find((x) => x.id === sesId) || (sesId === undefined && list.find((x) => x.date >= today)) || null, brief = false;
     const qr = window.qrcode(0, 'M');
     qr.addData(url); qr.make();
@@ -217,9 +217,9 @@
 
   /* 年度訓練計畫（學員看的版本）：全年場次、簽到與我的完成狀況 */
   App.route(/^plan$/, () => {
-    const plans = App.tenant.plans || {}, ys = Object.keys(plans).sort(), today = App.ymd();
-    if (!ys.length) return h('div', { class: 'page' }, h('h1', { class: 'ptitle' }, '📅 年度訓練計畫'), h('p', { class: 'muted' }, '尚未設定年度計畫。'));
-    return h('div', { class: 'page' }, ys.reverse().map((y) => { const p = plans[y], ses = App.sessions(y);
+    const plans = App.tenant.plans || {}, ys = Object.keys(plans).filter(App.planShown).sort(), today = App.ymd();
+    if (!ys.length) return h('div', { class: 'page' }, h('h1', { class: 'ptitle' }, '📅 年度訓練計畫'), h('p', { class: 'muted' }, '目前沒有公告中的年度計畫。'));
+    return h('div', { class: 'page' }, ys.map((y) => { const p = plans[y], ses = App.sessions(y);
       const up = ses.filter((s) => s.date >= today), past = ses.filter((s) => s.date < today);
       return h('section', {}, h('h1', { class: 'ptitle' }, '📅 ' + (p.title || y + ' 年度訓練計畫'), h('small', {}, p.approvedBy ? '已核准：' + p.approvedBy + ' ' + p.approvedDate : '待主管核准')),
         (p.goals || []).length ? h('div', { class: 'card' }, h('h3', {}, '🎯 訓練目標'), h('ol', {}, p.goals.map((g) => h('li', {}, g)))) : null,
