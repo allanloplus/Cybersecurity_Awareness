@@ -263,3 +263,4 @@ select { max-width: 100%; } .admin .card { overflow-x: auto; } .board { max-heig
 /* 列印專用的預覽頁：只留要印的內容，不留沒有作用的分頁與按鈕 */
 .printwin .noprint:not(.printbar) { display: none !important; } .printwin .printonly { display: inline; } .printwin #app input, .printwin #app select, .printwin #app textarea, .printwin #app a, .printwin #app button { pointer-events: none; }
 .printwin .tbl input { border: 0; padding: 0; background: transparent; } .printbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .printwin .page { max-width: 1100px; }
+.guestbar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 0 0 14px; padding: 10px 14px; border: var(--line); border-radius: 14px; background: #fff0d6; font-size: 14px; }

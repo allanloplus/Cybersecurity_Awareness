@@ -91,6 +91,10 @@
       h('p', { class: 'cta' }, App.proofButton(rec, '📄 下載完訓證明（PDF）', 'btn primary big')));
   };
 
+  /* 訪客提示：沒登入只能瀏覽，不留上課紀錄 */
+  App.guestBar = () => (App.isGuest() ? h('p', { class: 'guestbar noprint' }, h('b', {}, '👀 訪客模式'), '　你還沒登入，可以瀏覽課程內容，但不會留下上課紀錄，也不能簽到、測驗與簽署。',
+    h('button', { class: 'btn small primary', onclick: () => App.loginDialog(() => App.render()) }, '員工登入')) : null);
+
   const sesTitle = (s) => { const m = s.courseId ? App.courseMeta(s.courseId) : App.libItem(s.libId); return m ? (m.title || m.t) : (s.courseId || s.libId); };
   App.sesRow = sesRow;
   function sesRow(s) {
@@ -244,14 +248,14 @@
     const onb = c.type === 'onboarding', nda = onb ? App.findRecords('nda')[0] : null, cd = App.classDate(id);
     const playHref = '#play/' + id + '/' + (next < 0 ? 0 : next);
     return h('div', { class: 'page course' },
-      h('p', {}, h('a', { href: '#courses' }, '← 全部課程')),
+      h('p', {}, h('a', { href: '#courses' }, '← 全部課程')), App.guestBar(),
       h('section', { class: 'chero', style: { '--c': T.color } },
         h('span', { class: 'emo' }, c.emoji),
         h('div', {}, h('span', { class: 'tag' }, c.year + '｜' + T.emo + ' ' + T.name + '｜' + c.hours + ' 小時｜' + c.level), h('h1', {}, c.title), h('p', { class: 'sub' }, c.subtitle), h('p', {}, F(c.summary)),
           h('p', { class: 'muted' }, '對象：' + c.audience),
           h('p', { class: 'cta' },
             h('a', { class: 'btn primary big', href: playHref, onclick: onb && !cd ? (e) => { e.preventDefault(); classDateDialog(c, () => App.go(playHref)); } : null }, s.seen === 0 ? '▶ 開始上課' : next < 0 ? '↺ 重看課程' : '▶ 繼續第 ' + (next + 1) + ' 單元'),
-            canQuiz ? h('a', { class: 'btn big', href: '#quiz/' + id }, s.pass ? '📝 再測一次' : '📝 課後測驗') : h('span', { class: 'btn big disabled', title: '看完所有單元或完成實體課簽到後開放' }, '🔒 課後測驗'),
+            App.isGuest() ? h('button', { class: 'btn big', onclick: () => App.loginDialog(() => App.render(), '課後測驗需要登入，成績才會記在你的名下。') }, '🔒 課後測驗（需登入）') : canQuiz ? h('a', { class: 'btn big', href: '#quiz/' + id }, s.pass ? '📝 再測一次' : '📝 課後測驗') : h('span', { class: 'btn big disabled', title: '看完所有單元或完成實體課簽到後開放' }, '🔒 課後測驗'),
             s.done ? h('a', { class: 'btn big', href: '#cert/' + id }, '🎓 完訓證明') : null,
             App.shareButton(Object.assign({ year: c.year, emoji: c.emoji, title: c.title }, m), '📣 課程簡介／通知同仁', 'btn big')))),
       h('section', { class: 'steps-row' },
@@ -379,6 +383,8 @@
     const c = await App.loadCourse(id);
     const u = c.units[+ui];
     if (!u) return App.go('#course/' + id);
+    /* 訪客：只留瀏覽紀錄（每次開啟瀏覽器，同一單元記一次） */
+    if (App.isGuest()) { const k = 'sa:view:' + App.tenantId + ':' + id + ':' + u.id; try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); App.addRecord('view', { courseId: id, unit: u.id }); } } catch (e) { /* 略過 */ } }
     /* 線上自學：第一次開始上課時自動留下線上簽到紀錄 */
     if (c.type === 'onboarding') { if (App.me() && !App.classDate(id)) App.setClassDate(id, App.ymd()); }
     else if (App.me() && !App.findRecords('checkin', (r) => r.courseId === id).length) App.addRecord('checkin', { courseId: id, sessionId: 'ONLINE-' + id, mode: '線上自學', date: App.ymd() });
@@ -424,6 +430,7 @@
         const p = App.progress(id), first = !p.units[u.id];
         p.units[u.id] = Date.now();
         App.setProgress(id, p);
+        if (first && App.me()) App.addRecord('unit', { courseId: id, unit: u.id });   /* 看完單元的紀錄：登入後換裝置也能還原進度 */
         if (first) App.game.addXp(15, '完成單元');
         const last = +ui >= c.units.length - 1;
         stage.className = 'stage bg-classroom quiet';
@@ -476,7 +483,7 @@
     const box = h('div', { class: 'page narrow quiz' });
     const intro = () => box.replaceChildren(h('p', {}, h('a', { href: '#course/' + id }, '← ' + c.title)), h('h1', { class: 'ptitle' }, '📝 課後測驗'),
       App.say('allan', 'smile', '從題庫隨機抽 ' + Q.draw + ' 題，' + Q.pass + ' 分及格。沒過可以再考，每次題目和選項順序都會不一樣。'),
-      h('p', {}, h('button', { class: 'btn primary big', onclick: () => App.needMe(run, '測驗成績需要記在你的名下。') }, '開始作答')));
+      h('p', {}, h('button', { class: 'btn primary big', onclick: () => (App.isGuest() ? App.needMe(() => App.go('#course/' + id), '課後測驗需要登入，成績才會記在你的名下。') : App.needMe(run, '測驗成績需要記在你的名下。')) }, '開始作答')));
     function run() {
       if (c.type === 'onboarding') { if (!App.classDate(id)) App.setClassDate(id, App.ymd()); }
       else if (!App.findRecords('checkin', (r) => r.courseId === id).length) App.addRecord('checkin', { courseId: id, sessionId: 'ONLINE-' + id, mode: '線上自學', date: App.ymd() });

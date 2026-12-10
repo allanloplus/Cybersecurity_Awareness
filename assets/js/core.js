@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const App = (window.App = {});
-  const VER = '20261210p';
+  const VER = '20261210q';
 
   /* ---------- DOM ---------- */
   App.h = function h(tag, attrs, ...kids) {
@@ -90,7 +90,7 @@
     App.applyPlans();
     if (App.backendUrl()) {   /* 有紀錄後端：年度計畫以後端為準。有快取就先用，背景更新；第一次則等一下 */
       const fresh = App.loadPlans().then((changed) => { if (changed && App.started && !/^#?(play|quiz|nda|game)/.test(location.hash)) App.render(); });
-      if (!App.store.get('plansRemote')) await Promise.race([fresh, new Promise((ok) => setTimeout(ok, 3500))]);
+      if (!App.store.get('plansRemote') || App.store.get('authOn', null) === null) await Promise.race([fresh, new Promise((ok) => setTimeout(ok, 3500))]);
     }
     return App.tenant;
   };
@@ -105,7 +105,10 @@
     try {
       const out = await (await fetch(url + (url.includes('?') ? '&' : '?') + 'action=plans&tenant=' + encodeURIComponent(App.tenantId))).json();
       if (!out || !out.ok || !out.plans) return false;
-      const changed = JSON.stringify(out.plans) !== JSON.stringify(App.store.get('plansRemote', null));
+      const auth = out.auth === true && +out.version >= 4, was = App.store.get('authOn', false) === true;
+      App.store.set('authOn', auth);
+      if (auth && !was) { const s = App.store.get('session', null); App.wipeUser(); if (s) App.store.set('session', s); }   /* 啟用員工登入：清掉先前自行填寫的資料 */
+      const changed = auth !== was || JSON.stringify(out.plans) !== JSON.stringify(App.store.get('plansRemote', null));
       App.store.set('plansRemote', out.plans);
       App.applyPlans();
       return changed;
@@ -128,6 +131,7 @@
   };
 
   /* ---------- 本機儲存（每家企業分開） ---------- */
+  const guestProg = {};
   App.store = {
     key: (k) => 'sa:' + App.tenantId + ':' + k,
     get(k, dflt) {
@@ -143,13 +147,108 @@
   };
 
   /* ---------- 學員 ---------- */
-  App.me = () => App.store.get('me', null);
+  /* 兩種模式：
+     1. 員工登入（企業有紀錄後端，且承辦人已上傳員工名冊）：員工以名冊上的員工代號登入（不需密碼），身分與紀錄以後端為準；
+        沒登入的是訪客，只能瀏覽課程，後端只記瀏覽紀錄，不列入員工統計。
+     2. 自行填寫（沒有後端，或還沒上傳名冊）：學員自己填姓名與員工編號，紀錄存在瀏覽器。 */
+  App.authOn = () => !!App.backendUrl() && App.store.get('authOn', false) === true;
+  App.session = () => { const s = App.store.get('session', null); return s && s.exp > Date.now() && s.token ? s : null; };
+  App.isGuest = () => App.authOn() && !App.session();
+  App.me = () => (App.authOn() ? (App.session() ? App.session().me : null) : App.store.get('me', null));
   App.setMe = (me) => App.store.set('me', me);
-  /* 需要學員資料的動作：沒填過就先跳出表單 */
+  /* 需要身分的動作：員工登入模式要先登入；自行填寫模式沒填過就先跳出表單 */
   App.needMe = function (then, why) {
     const me = App.me();
     if (me && me.name && me.empId) return then(me);
+    if (App.authOn()) return App.loginDialog(then, why);
     App.profileDialog(then, why);
+  };
+  /* 清掉這台裝置上屬於使用者的資料（登入、登出、換人時） */
+  App.wipeUser = function () {
+    const pre = App.store.key('');
+    const keep = /^(planOverride|plansRemote|authOn|roster)$/;
+    try { Object.keys(localStorage).filter((k) => k.startsWith(pre) && !keep.test(k.slice(pre.length))).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* 略過 */ }
+    Object.keys(guestProg).forEach((k) => delete guestProg[k]);
+  };
+  const post = async (body) => (await fetch(App.backendUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ tenant: App.tenantId }, body)) })).json();
+  App.post = post;
+  /* 登入後從後端取回自己的紀錄，還原課程進度（換裝置也看得到） */
+  App.pullMine = async function () {
+    const s = App.session();
+    if (!s) return;
+    const out = await post({ action: 'my', token: s.token });
+    if (!out || !out.ok) throw new Error((out && out.error) || '讀取紀錄失敗');
+    const recs = out.records.map((r) => { const o = {}; Object.keys(r).forEach((k) => { if (r[k] !== '' && r[k] !== null) o[k] = r[k]; });
+      o.ts = +r.ts; if (r.score !== '' && r.score !== undefined) o.score = +r.score; if (r.pass !== '' && r.pass !== undefined) o.pass = r.pass === true || r.pass === 'true'; if (r.date) o.date = String(r.date).slice(0, 10); return o; }).sort((a, b) => a.ts - b.ts);
+    const mineLocal = App.records().filter((r) => !recs.some((x) => x.id === r.id));   /* 剛產生、還沒送出的 */
+    App.store.set('records', recs.concat(mineLocal));
+    App.store.set('synced', recs.map((r) => r.id));
+    App.store.set('session', Object.assign({}, s, { me: out.me }));
+    const prog = {};
+    const P = (id) => (prog[id] = prog[id] || { units: {} });
+    recs.forEach((r) => {
+      if (!r.courseId) return;
+      const p = P(r.courseId);
+      if (r.type === 'unit' && r.unit) p.units[r.unit] = r.ts;
+      if (r.type === 'quiz') { p.attempts = (p.attempts || 0) + 1; if (!(p.quiz && p.quiz.pass && p.quiz.score > r.score)) p.quiz = { score: r.score, pass: !!r.pass, ts: r.ts }; }
+      if (r.type === 'checkin' && /^SELF-/.test(r.sessionId || '') && r.date) p.classDate = r.date;
+    });
+    Object.keys(prog).forEach((id) => App.store.set('prog:' + id, prog[id]));
+  };
+  App.loginDialog = function (then, why) {
+    const emp = h('input', { required: true, maxlength: 40, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: '例如 A001' });
+    const err = h('p', { class: 'hint err' }), btn = h('button', { class: 'btn primary' }, '登入'), body = h('div', {});
+    let found = null;
+    const enter = async () => {
+      const out = found; found = null;
+      App.wipeUser();
+      App.store.set('session', { me: out.me, token: out.token, exp: out.exp });
+      await App.pullMine().catch(() => {});
+      dlg.close(); App.renderTop();
+      App.toast('嗨，' + out.me.name + '！已登入');
+      App.addRecord('login', {});
+      if (then) then(out.me); else App.render();
+    };
+    const askCode = () => {
+      found = null; btn.textContent = '登入'; btn.disabled = false;
+      body.replaceChildren(h('label', { class: 'field' }, h('span', {}, '員工代號'), emp), err,
+        h('p', { class: 'hint' }, '員工代號由訓練承辦人提供，不需要註冊，也不需要密碼。查不到代號請洽：' + App.fill('{{contact}}')),
+        h('p', { class: 'hint' }, '不登入也可以用訪客身分瀏覽課程內容，但不會留下上課紀錄，也不能簽到與測驗。'));
+      emp.focus();
+    };
+    const dlg = App.dialog(h('form', { class: 'dialog-form', onsubmit: async (e) => {
+      e.preventDefault();
+      if (found) { btn.disabled = true; return enter(); }
+      btn.disabled = true; err.textContent = '';
+      try {
+        const out = await post({ action: 'login', empId: emp.value.trim() });
+        if (!out || !out.ok) throw new Error((out && out.error) || '登入失敗');
+        found = out; btn.textContent = '是我，開始'; btn.disabled = false;
+        body.replaceChildren(h('div', { class: 'bigdate' }, out.me.name), h('p', { style: { textAlign: 'center' } }, out.me.empId + (out.me.dept ? '｜' + out.me.dept : '')),
+          h('p', { class: 'hint' }, '請確認這是你本人。上課、測驗與簽署紀錄會記在這個名字下；用別人的代號上課屬於冒用身分。'),
+          h('p', {}, h('button', { type: 'button', class: 'btn small ghost', onclick: askCode }, '不是我，重新輸入')));
+      } catch (x) { err.textContent = /fetch|network/i.test(x.message) ? '連不上公司的紀錄後端，請確認網路後再試。' : x.message; btn.disabled = false; }
+    } },
+      h('div', { class: 'dialog-head' }, h('img', { src: App.charSrc('arale', 'explain'), alt: '' }),
+        h('div', {}, h('h2', {}, '員工登入'), h('p', {}, why || '簽到、測驗與完訓紀錄會記在你的名下。'))),
+      body,
+      h('div', { class: 'dialog-actions' }, btn, h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, '先用訪客瀏覽'))));
+    askCode();
+  };
+  App.logout = async function () {
+    await Promise.race([App.sync(), new Promise((ok) => setTimeout(ok, 5000))]);   /* 先把還沒送出的紀錄送完 */
+    App.wipeUser();
+    App.renderTop(); App.go('#home'); App.render();
+    App.toast('已登出，這台裝置上的個人紀錄已清除');
+  };
+  App.netInfo = async function () {
+    try { const c = sessionStorage.getItem('sa:net'); if (c) return JSON.parse(c); } catch (e) { /* 略過 */ }
+    let net = { ip: '', region: '' };
+    const get = async (u) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 4000); try { return await fetch(u, { signal: c.signal }); } finally { clearTimeout(t); } };
+    try { const j = await (await get('https://ipwho.is/?fields=ip,success,country_code,country,region,city')).json(); if (j && j.success !== false && j.ip) net = { ip: j.ip, region: [j.country_code || j.country, j.region, j.city].filter(Boolean).join(' ') }; } catch (e) { /* 換下一個 */ }
+    if (!net.ip) try { const t = await (await get('https://www.cloudflare.com/cdn-cgi/trace')).text(); net = { ip: (t.match(/^ip=(.+)$/m) || [])[1] || '', region: (t.match(/^loc=(.+)$/m) || [])[1] || '' }; } catch (e) { /* 查不到就留白 */ }
+    if (net.ip) try { sessionStorage.setItem('sa:net', JSON.stringify(net)); } catch (e) { /* 略過 */ }
+    return net;
   };
   App.profileDialog = function (then, why) {
     const me = App.me() || {};
@@ -229,8 +328,9 @@
   App.records = () => App.store.get('records', []);
   App.addRecord = function (type, data) {
     const me = App.me() || {};
+    if (App.isGuest() && type !== 'view') return null;   /* 訪客只留瀏覽紀錄 */
     const rec = Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type, ts: Date.now(), tenant: App.tenantId,
-      name: me.name || '', empId: me.empId || '', dept: me.dept || '', email: me.email || '' }, data);
+      name: me.name || '', empId: me.empId || '', dept: me.dept || '', email: me.email || '', role: App.authOn() ? (App.session() ? 'employee' : 'guest') : '' }, data);
     const all = App.records();
     all.push(rec);
     App.store.set('records', all);
@@ -246,16 +346,24 @@
     const todo = App.records().filter((r) => !sent.has(r.id));
     if (!todo.length) return;
     App.sync.busy = true;
+    let ok = false;
     try {
       /* text/plain 可避開跨網域預檢；後端以 JSON 解析 */
-      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'append', records: todo }) });
+      const net = await App.netInfo(), s = App.session(), guest = App.isGuest();
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'append', tenant: App.tenantId, token: s ? s.token : undefined, records: todo.map((r) => Object.assign({ ip: net.ip, region: net.region }, r)) }) });
       const out = await res.json();
       if (out && out.ok) {
-        todo.forEach((r) => sent.add(r.id));
-        App.store.set('synced', [...sent]);
+        ok = true;
+        if (guest) App.store.set('records', App.records().filter((r) => !todo.some((x) => x.id === r.id)));   /* 訪客的瀏覽紀錄送出後不留在這台裝置 */
+        else { todo.forEach((r) => sent.add(r.id)); App.store.set('synced', [...sent]); }
+      } else if (out && out.expired) {   /* 登入過期：請使用者重新登入，還沒送出的紀錄先留著 */
+        App.store.del('session'); App.renderTop();
+        App.toast('登入已過期，請重新登入；剛才的紀錄會在登入後補送。', 'err');
       }
     } catch (e) { /* 離線或後端異常：下次再試 */ }
     App.sync.busy = false;
+    if (ok) return App.sync();   /* 送出期間又產生的紀錄，接著送 */
   };
   App.syncState = function () {
     const url = App.tenant && App.tenant.backend && App.tenant.backend.url;
@@ -365,8 +473,9 @@
     return window.COURSES[id];
   };
   /* 學習進度：{ units: {u1: true}, quiz: {score, pass, ts}, done: ts } */
-  App.progress = (id) => App.store.get('prog:' + id, { units: {} });
-  App.setProgress = (id, p) => App.store.set('prog:' + id, p);
+  /* 訪客的進度只放在記憶體，關掉頁面就沒有了 */
+  App.progress = (id) => (App.isGuest() ? JSON.parse(JSON.stringify(guestProg[id] || { units: {} })) : App.store.get('prog:' + id, { units: {} }));
+  App.setProgress = (id, p) => { if (App.isGuest()) guestProg[id] = p; else App.store.set('prog:' + id, p); };
   App.courseState = function (meta) {
     const p = App.progress(meta.id);
     const seen = Object.keys(p.units || {}).length;
@@ -425,12 +534,13 @@
     App.$('#top').replaceChildren(
       h('a', { class: 'brand', href: '#home' }, h('span', { class: 'lantern' }, '🎓'), h('span', {}, h('b', {}, '資安學堂'), h('small', {}, t ? t.logo + ' ' + t.short + '｜資安教育訓練' : ''))),
       h('nav', { class: 'nav', 'aria-label': '主選單' }, NAV.map(([r, e, n]) => h('a', { href: '#' + r, class: cur === r ? 'on' : null, 'aria-current': cur === r ? 'page' : null }, h('i', {}, e), h('span', {}, n)))),
-      h('a', { class: 'me-chip', href: '#me', title: '我的學習護照' }, h('span', { class: 'fire' }, '🔥' + (g.streak || 0)), h('span', { class: 'xp' }, '⭐' + g.xp), h('span', { class: 'nm' }, me ? me.name : '訪客')));
+      h('a', { class: 'me-chip', href: '#me', title: '我的學習護照' }, h('span', { class: 'fire' }, '🔥' + (g.streak || 0)), h('span', { class: 'xp' }, '⭐' + g.xp), h('span', { class: 'nm' }, me ? me.name : App.authOn() ? '訪客｜登入' : '訪客')));
   };
   App.renderFoot = function () {
     const t = App.tenant;
     App.$('#foot').replaceChildren(
       h('p', {}, '創意規劃：', h('a', { href: 'https://www.123hi.org/', target: '_blank', rel: 'noopener' }, 'Allan Lo 顧問'), '｜角色：Allan 顧問與 AI 小助手阿拉蕾｜課程內容由 AI 依公開資安情資與法規生成，經顧問審閱'),
+      App.backendUrl() ? h('p', {}, '本平台會記錄上課紀錄與連線 IP、地區，供 ' + t.short + ' 的訓練管理使用。') : null,
       h('p', {}, t ? '目前企業：' + t.name + '　' : '', h('a', { href: '#admin' }, '⚙️ 訓練管理（承辦人／講師）'),
         (window.TENANT_LIST || []).length > 1 ? h('span', {}, '　切換示範企業：', (window.TENANT_LIST || []).map((id) => h('a', { href: '?t=' + id + '#home', class: 'tswitch' + (id === App.tenantId ? ' on' : '') }, id))) : null));
   };

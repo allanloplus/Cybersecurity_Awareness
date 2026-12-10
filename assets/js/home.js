@@ -125,6 +125,7 @@
           h('div', { class: 'bubble hello' }, h('b', { class: 'who' }, 'Allan 顧問'), h('p', {}, greet(todo))),
           h('p', { class: 'cta' }, h('a', { class: 'btn primary big', href: '#courses' }, '🏫 進入課程'), h('a', { class: 'btn big', href: '#plan' }, '📅 年度計畫與簽到'), h('a', { class: 'btn big', href: '#rules' }, '📌 政策與守則'))),
         h('div', { class: 'duo' }, App.charImg('allan', 'full', 'allan'), App.charImg('arale', 'full', 'arale'))),
+      App.guestBar(),
       h('h2', { class: 'stitle' }, '我的訓練任務'),
       h('section', { class: 'missions' }, missionCard('onboarding', by('onboarding')), missionCard('annual', by('annual')), missionCard('pro', by('pro'))),
       h('section', { class: 'grid2' },
@@ -178,13 +179,18 @@
   /* ---------- 我的學習護照 ---------- */
   App.route(/^me$/, () => {
     const me = App.me(), g = App.game.state(), lv = App.game.level(), sync = App.syncState();
-    const recs = App.records().slice().reverse();
-    const label = { checkin: '簽到', quiz: '測驗', nda: '保密切結書簽署', ack: '守則簽收', complete: '完訓' };
+    const recs = App.records().filter((r) => !/^(unit|login|view)$/.test(r.type)).reverse();
+    const label = { checkin: '簽到', quiz: '測驗', nda: '保密切結書簽署', ack: '守則簽收', complete: '完訓', unit: '看完單元', login: '登入', view: '瀏覽' };
+    const auth = App.authOn();
     return h('div', { class: 'page' },
       h('h1', { class: 'ptitle' }, '🎒 我的學習護照'),
       h('section', { class: 'grid2' },
         h('div', { class: 'card passport' },
-          me ? h('div', {}, h('h3', {}, me.name), h('p', {}, me.empId + (me.dept ? '｜' + me.dept : '')), h('button', { class: 'btn small', onclick: () => App.profileDialog(() => App.render()) }, '修改資料'))
+          auth ? (me ? h('div', {}, h('h3', {}, me.name), h('p', {}, me.empId + (me.dept ? '｜' + me.dept : '')),
+              h('p', {}, h('button', { class: 'btn small', onclick: () => App.confirm('登出後，這台裝置上的個人紀錄會清除（後端的紀錄不受影響）。', '登出').then((ok) => ok && App.logout()) }, '登出')),
+              h('p', { class: 'hint' }, '姓名與部門以公司名冊為準，要修改請洽訓練承辦人。用完公用電腦請記得登出。'))
+            : h('div', {}, h('p', {}, '你目前是訪客，只能瀏覽課程內容。'), h('button', { class: 'btn primary', onclick: () => App.loginDialog(() => App.render()) }, '員工登入')))
+          : me ? h('div', {}, h('h3', {}, me.name), h('p', {}, me.empId + (me.dept ? '｜' + me.dept : '')), h('button', { class: 'btn small', onclick: () => App.profileDialog(() => App.render()) }, '修改資料'))
             : h('div', {}, h('p', {}, '還沒告訴阿拉蕾你是誰。'), h('button', { class: 'btn primary', onclick: () => App.profileDialog(() => App.render()) }, '填寫我的資料')),
           h('div', { class: 'stats' }, h('span', {}, h('b', {}, '🔥 ' + (g.streak || 0)), '連續天數'), h('span', {}, h('b', {}, '⭐ ' + g.xp), '資安點數'), h('span', {}, h('b', {}, '📅 ' + (g.days || 0)), '造訪天數')),
           h('p', {}, '稱號：', h('b', {}, lv.cur.name), lv.next ? '（再 ' + (lv.next.xp - lv.xp) + ' 點升為「' + lv.next.name + '」）' : '')),
