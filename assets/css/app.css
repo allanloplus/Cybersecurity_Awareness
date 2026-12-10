@@ -264,3 +264,9 @@ select { max-width: 100%; } .admin .card { overflow-x: auto; } .board { max-heig
 .printwin .noprint:not(.printbar) { display: none !important; } .printwin .printonly { display: inline; } .printwin #app input, .printwin #app select, .printwin #app textarea, .printwin #app a, .printwin #app button { pointer-events: none; }
 .printwin .tbl input { border: 0; padding: 0; background: transparent; } .printbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .printwin .page { max-width: 1100px; }
 .guestbar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 0 0 14px; padding: 10px 14px; border: var(--line); border-radius: 14px; background: #fff0d6; font-size: 14px; }
+
+/* 管理區：政策與守則編輯 */
+.docedit .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 12px; } .docedit .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.docedit textarea { width: 100%; } .docedit details.topic { border-top: 2px dashed rgba(27, 35, 64, .2); padding: 8px 0; } .docedit details.topic summary { cursor: pointer; font-weight: 700; } .docedit details.topic summary small { margin-left: 8px; font-weight: 400; opacity: .7; }
+.docedit details.topic summary input { width: auto; } .docedit .field small { display: block; font-weight: 400; }
+@media (max-width: 640px) { .docedit .row3, .docedit .row2 { grid-template-columns: 1fr; } }

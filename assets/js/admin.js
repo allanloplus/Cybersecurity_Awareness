@@ -447,11 +447,65 @@
         hasRos ? h('p', { class: 'hint' }, '比對依據是員工編號（不分大小寫）。年度宣導：名冊上所有人；專業課程：類別含「資訊」或「資安」的人，需完訓 4 門；新進人員：類別含「新進」的人，需完成課程、守則簽收與保密切結書。') : null));
   }
 
+  /* 政策與守則：承辦人在這裡設定，存到公司的後端；沒設定時用預設內容 */
+  function docTab() {
+    const t = App.tenant, be = !!App.backendUrl(), custom = App.docsCustom;
+    if (!be) return h('div', { class: 'card' }, h('h3', {}, '📜 政策與守則'), h('p', {}, '這家企業還沒有設定紀錄後端，政策與守則目前使用網站設定檔的內容。'), h('p', { class: 'hint' }, '部署後端（backend/README.md）並把網址設定好之後，就能在這裡編輯，儲存後所有同仁看到的就是新內容。'));
+    const p = t.policy || {}, r = t.rules || {}, dd = r.dosdonts || {};
+    const inp = (v, ph) => h('input', { value: v || '', placeholder: ph || '', maxlength: 80 });
+    const area = (v, rows) => h('textarea', { class: 'notice-text', rows: rows || 4 }, v || '');
+    const fld = (label, el, hint) => h('label', { class: 'field' }, h('span', {}, label), el, hint ? h('small', { class: 'hint' }, hint) : null);
+    const lines = (el) => el.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    const f = { pNo: inp(p.docNo, '例如 ISMS-L1-01'), pTitle: inp(p.title || '資訊安全政策'), pVer: inp(p.version, '例如 V1.0'), stmt: area(p.statement, 4), commit: area((p.commitments || []).join('\n'), 5),
+      rNo: inp(r.docNo, '例如 ISMS-L3-01'), rTitle: inp(r.title || '員工資安守則'), rVer: inp(r.version, '例如 V1.0'), dos: area((dd.dos || []).join('\n'), 10), donts: area((dd.donts || []).join('\n'), 10) };
+    const base = (App.baseDocs.rules || {}).topics || {};
+    const keys = [...new Set(Object.keys(base).concat(Object.keys(r.topics || {})))];
+    const tf = keys.map((k) => { const s = (r.topics || {})[k], b = s || base[k];
+      return { k, on: h('input', { type: 'checkbox', checked: !!s }), no: inp(b.no, '章節'), emoji: inp(b.emoji || '📌'), title: inp(b.title, '主題名稱'), items: area((b.items || []).map((i) => (i.no ? i.no + ' ' : '') + i.text).join('\n'), Math.min(10, Math.max(3, (b.items || []).length + 1))) }; });
+    const msg = h('p', { class: 'hint' }), save = h('button', { class: 'btn primary' }, '儲存並發布');
+    const collect = () => {
+      const topics = {};
+      tf.forEach((x) => { if (!x.on.checked) return; const no = x.no.value.trim();
+        topics[x.k] = { no, title: x.title.value.trim(), emoji: x.emoji.value.trim() || '📌', items: lines(x.items).map((l, i) => { const m = l.match(/^(\d+(?:\.\d+)+)[\s、.．]+(.+)$/); return m ? { no: m[1], text: m[2] } : { no: (no ? no + '.' : '') + (i + 1), text: l }; }) }; });
+      return { policy: { docNo: f.pNo.value.trim(), title: f.pTitle.value.trim(), version: f.pVer.value.trim(), statement: f.stmt.value.trim(), commitments: lines(f.commit) },
+        rules: { docNo: f.rNo.value.trim(), title: f.rTitle.value.trim(), version: f.rVer.value.trim(), topics, dosdonts: { dos: lines(f.dos), donts: lines(f.donts) } }, updatedAt: App.fmtTime(Date.now()) };
+    };
+    const send = async (doc, done) => {
+      const key = await adminKey();
+      if (!key) return;
+      save.disabled = true; msg.classList.remove('err'); msg.textContent = '儲存中…';
+      try { await App.pushDoc(doc, key); App.toast(done); App.render(); }
+      catch (e) { if (/金鑰/.test(e.message)) sessionStorage.removeItem(keyName()); msg.textContent = '儲存失敗：' + e.message; msg.classList.add('err'); save.disabled = false; }
+    };
+    return h('form', { class: 'docedit', onsubmit: (e) => { e.preventDefault(); const doc = collect();
+      if (!doc.policy.statement) { msg.textContent = '請填寫資訊安全政策的內容。'; msg.classList.add('err'); return; }
+      const empty = Object.values(doc.rules.topics).find((s) => !s.title || !s.items.length);
+      if (empty) { msg.textContent = '守則主題「' + (empty.title || empty.no || '未命名') + '」需要名稱與至少一條條文；不需要這個主題請取消勾選。'; msg.classList.add('err'); return; }
+      send(doc, '已儲存，所有同仁重新整理後就會看到新的政策與守則'); } },
+      h('p', { class: 'pubstate ' + (custom ? 'ok' : 'local') }, custom ? '🟢 目前使用：本公司在後台設定的內容' + (custom.updatedAt ? '（' + custom.updatedAt + ' 更新）' : '') : '📄 目前使用：預設內容。修改後按「儲存並發布」，就會改用本公司自己的內容。'),
+      h('div', { class: 'card' }, h('h3', {}, '一、資訊安全政策'),
+        h('div', { class: 'row3' }, fld('文件編號', f.pNo), fld('文件名稱', f.pTitle), fld('版本', f.pVer)),
+        fld('政策內容', f.stmt, '顯示在首頁、政策與守則頁與課程中的公司政策黑板。'), fld('管理階層的承諾（一行一項）', f.commit)),
+      h('div', { class: 'card' }, h('h3', {}, '二、員工資安守則'),
+        h('div', { class: 'row3' }, fld('文件編號', f.rNo), fld('文件名稱', f.rTitle), fld('版本', f.rVer)),
+        h('p', { class: 'hint' }, '下面的主題與課程教材互相對應（課程講到帳號密碼時，會顯示「帳號與密碼」這個主題的公司規定），所以主題是固定的：可以改名稱與條文，不需要的取消勾選。條文一行一條，開頭可寫條號（例如 5.3.1），沒寫會自動編號。'),
+        tf.map((x) => h('details', { class: 'topic' }, h('summary', {}, h('label', { onclick: (e) => e.stopPropagation() }, x.on), ' ' + (x.emoji.value || '📌') + ' ' + x.no.value + ' ' + x.title.value, h('small', {}, x.on.checked ? lines(x.items).length + ' 條' : '未使用')),
+          h('div', { class: 'row3' }, fld('章節編號', x.no), fld('圖示', x.emoji), fld('主題名稱', x.title)), fld('條文（一行一條）', x.items)))),
+      h('div', { class: 'card' }, h('h3', {}, '三、宣導口訣（要／不要）'), h('div', { class: 'row2' }, fld('⭕ 要（一行一項）', f.dos), fld('❌ 不要（一行一項）', f.donts))),
+      h('div', { class: 'card' }, msg,
+        h('p', {}, save, ' ', custom ? h('button', { type: 'button', class: 'btn', onclick: async () => { if (await App.confirm('要恢復預設內容嗎？本公司在後台設定的政策與守則會被刪除。')) send(null, '已恢復預設內容'); } }, '恢復預設內容') : null,
+          ' ', h('a', { class: 'btn ghost', href: '#rules' }, '看前台的樣子')),
+        h('ul', { class: 'hint' }, h('li', {}, '儲存需要管理金鑰；存在公司自己的後端試算表（docs 工作表），不會寫進網站檔案。'),
+          h('li', {}, '改了政策內容後，「聽 Allan 朗讀政策」會先改用瀏覽器語音（不是 Allan 的聲音）；需要 Allan 的聲音請把新的政策文字交給平台維護者重新合成。'),
+          h('li', {}, '守則改版後，已經簽收舊版的同仁不會自動被要求重新簽收；簽收紀錄上會保留當時簽收的文件編號與版本。'),
+          h('li', {}, '保密切結書與通報窗口不在這裡，仍由企業設定檔維護。'))));
+  }
+
   App.route(/^admin$/, () => {
     if (!unlocked()) return gate();
-    const TABS = [['plan', '📅 年度計畫'], ['qr', '✍️ 場次簽到'], ['rec', '📋 訓練紀錄'], ['stat', '📊 訓練統計'], ['set', '⚙️ 企業與課程']];
+    const TABS = [['plan', '📅 年度計畫'], ['qr', '✍️ 場次簽到'], ['rec', '📋 訓練紀錄'], ['stat', '📊 訓練統計'], ['doc', '📜 政策與守則'], ['set', '⚙️ 企業與課程']];
     return h('div', { class: 'page admin' }, h('h1', { class: 'ptitle noprint' }, '⚙️ 訓練管理', h('small', {}, App.tenant.short + '｜訓練管理')),
       h('div', { class: 'tabs noprint' }, TABS.map(([k, n]) => h('button', { class: 'tab' + (tab === k ? ' on' : ''), onclick: () => { tab = k; App.render(); } }, n))),
-      { plan: planTab, qr: qrTab, rec: recTab, stat: statTab, set: setTab }[tab]());
+      { plan: planTab, qr: qrTab, rec: recTab, stat: statTab, doc: docTab, set: setTab }[tab]());
   });
 })();

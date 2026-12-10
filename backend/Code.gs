@@ -1,20 +1,23 @@
 /**
- * 資安學堂｜紀錄後端（Google Apps Script + Google 試算表）第 4 版
+ * 資安學堂｜紀錄後端（Google Apps Script + Google 試算表）第 5 版
  *
  * - records 工作表：簽到、測驗、簽收、簽署、完訓與瀏覽紀錄。員工登入後送出的紀錄標為 employee（姓名與部門以名冊為準）；
  *   沒登入的是 guest（訪客），只會有瀏覽紀錄，不列入員工統計。每筆都帶連線 IP 與地區（由瀏覽器查詢後回報）。
  * - roster 工作表：員工名冊。由承辦人在管理區批次上傳；讀寫都需要金鑰。員工以名冊上的員工代號登入，不需要密碼。
  * - plans 工作表：年度訓練計畫。任何人可讀取，寫入需要金鑰。
+ * - docs 工作表：承辦人在管理區設定的資訊安全政策與員工資安守則。任何人可讀取，寫入需要金鑰；沒有設定時網站用預設內容。
  *
  * 部署步驟見 backend/README.md。每家企業各自部署一份，資料留在該企業自己的 Google 帳號。
  */
 var ADMIN_KEY = '請改成一組長的隨機字串';   // 管理區載入紀錄、上傳名冊、儲存年度計畫時輸入；不要寫進網站設定檔
-var VERSION = 4;
+var VERSION = 5;
 var SHEET = 'records';
 var COLS = ['id', 'ts', 'time', 'tenant', 'type', 'name', 'empId', 'dept', 'email', 'courseId', 'sessionId', 'mode', 'date', 'score', 'pass', 'attempt', 'wrong', 'doc', 'signed', 'hours', 'approver',
   'role', 'unit', 'ip', 'region'];
 var PLAN_SHEET = 'plans';
 var PLAN_COLS = ['tenant', 'year', 'plan', 'updatedAt'];
+var DOC_SHEET = 'docs';
+var DOC_COLS = ['tenant', 'name', 'json', 'updatedAt'];
 var ROSTER_SHEET = 'roster';
 var ROSTER_COLS = ['tenant', 'empId', 'name', 'dept', 'group', 'email', 'updatedAt'];   // group：留白＝一般員工；含「資訊」「資安」＝要上專業課程；含「新進」＝本年度新進人員
 var SESSION_HOURS = 12;        // 登入後多久要重新登入
@@ -30,6 +33,7 @@ function table_(name, cols) {
 }
 function sheet_() { return table_(SHEET, COLS); }
 function planSheet_() { return table_(PLAN_SHEET, PLAN_COLS); }
+function docSheet_() { return table_(DOC_SHEET, DOC_COLS); }
 function rosterSheet_() { return table_(ROSTER_SHEET, ROSTER_COLS); }
 
 function json_(o) {
@@ -121,6 +125,19 @@ function doPost(e) {
       if (out.length) rs.getRange(2, 1, out.length, ROSTER_COLS.length).setValues(out);
       return json_({ ok: true, saved: add.length, version: VERSION });
     }
+    /* 政策與守則：doc 為 null 表示刪除（恢復預設內容） */
+    if (body.action === 'saveDoc') {
+      if (!keyOk_(body.key)) return json_({ ok: false, error: '金鑰不正確' });
+      var dn = String(body.name || ''), doc = body.doc === undefined ? null : body.doc;
+      if (dn !== 'policy') return json_({ ok: false, error: 'bad request' });
+      if (doc !== null && (typeof doc !== 'object' || Array.isArray(doc) || JSON.stringify(doc).length > 45000)) return json_({ ok: false, error: '內容格式不正確或太長（上限約 4 萬 5 千字）' });
+      lock.waitLock(20000);
+      var ds = docSheet_(), dl = ds.getLastRow(), dr = 0;
+      if (dl > 1) ds.getRange(2, 1, dl - 1, 2).getValues().forEach(function (r, i) { if (String(r[0]) === tenant && String(r[1]) === dn) dr = i + 2; });
+      if (doc === null) { if (dr) ds.deleteRow(dr); }
+      else ds.getRange(dr || dl + 1, 1, 1, DOC_COLS.length).setValues([[tenant, dn, JSON.stringify(doc), stamp_()]]);
+      return json_({ ok: true, version: VERSION });
+    }
     /* 年度計畫 */
     if (body.action === 'savePlan' || body.action === 'deletePlan') {
       if (!keyOk_(body.key)) return json_({ ok: false, error: '金鑰不正確' });
@@ -183,7 +200,10 @@ function doGet(e) {
     var pv = planSheet_().getDataRange().getValues(), plans = {};
     pv.shift();
     pv.forEach(function (r) { if (String(r[0]) === tenant) { try { plans[String(r[1])] = JSON.parse(r[2]); } catch (x) {} } });
-    return json_({ ok: true, plans: plans, version: VERSION, auth: rosterOn_(tenant) });
+    var dv = docSheet_().getDataRange().getValues(), docs = {};
+    dv.shift();
+    dv.forEach(function (r) { if (String(r[0]) === tenant) { try { docs[String(r[1])] = JSON.parse(r[2]); } catch (x) {} } });
+    return json_({ ok: true, plans: plans, docs: docs, version: VERSION, auth: rosterOn_(tenant) });
   }
   if (p.action === 'roster') {   /* 員工名冊含個人資料：需要金鑰 */
     if (!keyOk_(p.key)) return json_({ ok: false, error: '金鑰不正確' });

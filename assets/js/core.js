@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const App = (window.App = {});
-  const VER = '20261210q';
+  const VER = '20261210r';
 
   /* ---------- DOM ---------- */
   App.h = function h(tag, attrs, ...kids) {
@@ -86,6 +86,13 @@
     await App.loadScript(base + 'voice/voice.js').catch(() => {});   /* 政策朗讀的語音；沒有時改用瀏覽器語音 */
     App.tenant = (window.TENANTS || {})[App.tenantId];
     if (!App.tenant) throw new Error('找不到企業設定 ' + App.tenantId);
+    if (!App.tenant.policy && !App.tenant.rules && App.tenantId !== 'demo') {   /* 企業沒有自己的政策檔：用預設內容（示範企業的政策與守則） */
+      await App.loadScript('tenants/demo/policy.js').catch(() => {});
+      const d = (window.TENANTS || {}).demo || {};
+      App.tenant.policy = d.policy; App.tenant.rules = d.rules;
+    }
+    App.baseDocs = { policy: App.tenant.policy, rules: App.tenant.rules };
+    App.applyDocs();
     App.basePlans = App.tenant.plans || {};
     App.applyPlans();
     if (App.backendUrl()) {   /* 有紀錄後端：年度計畫以後端為準。有快取就先用，背景更新；第一次則等一下 */
@@ -100,6 +107,21 @@
     const remote = App.backendUrl() ? App.store.get('plansRemote', {}) : {};
     App.tenant.plans = Object.assign({}, App.basePlans, remote, App.store.get('planOverride', {}));
   };
+  /* 政策與守則 = 預設內容（設定檔）← 後端（承辦人在管理區設定的內容，docsRemote 快取） */
+  App.applyDocs = function () {
+    const d = App.store.get('docsRemote', null), b = App.baseDocs || {};
+    const ok = d && typeof d === 'object' && d.policy && d.rules && typeof d.rules.topics === 'object';
+    App.tenant.policy = ok ? d.policy : b.policy;
+    App.tenant.rules = ok ? d.rules : b.rules;
+    App.docsCustom = ok ? d : null;
+  };
+  App.pushDoc = async function (doc, key) {
+    const out = await post({ action: 'saveDoc', key, name: 'policy', doc });
+    if (!out || !out.ok) throw new Error((out && out.error) || '後端拒絕');
+    if (!(+out.version >= 5)) throw new Error('後端是舊版，還不能保存政策與守則（請更新 Apps Script）');
+    App.store.set('docsRemote', doc);
+    App.applyDocs();
+  };
   App.loadPlans = async function () {
     const url = App.backendUrl();
     try {
@@ -108,7 +130,10 @@
       const auth = out.auth === true && +out.version >= 4, was = App.store.get('authOn', false) === true;
       App.store.set('authOn', auth);
       if (auth && !was) { const s = App.store.get('session', null); App.wipeUser(); if (s) App.store.set('session', s); }   /* 啟用員工登入：清掉先前自行填寫的資料 */
-      const changed = auth !== was || JSON.stringify(out.plans) !== JSON.stringify(App.store.get('plansRemote', null));
+      const doc = (out.docs && out.docs.policy) || null, docChanged = JSON.stringify(doc) !== JSON.stringify(App.store.get('docsRemote', null));
+      App.store.set('docsRemote', doc); App.store.set('beVer', +out.version || 0);
+      App.applyDocs();
+      const changed = docChanged || auth !== was || JSON.stringify(out.plans) !== JSON.stringify(App.store.get('plansRemote', null));
       App.store.set('plansRemote', out.plans);
       App.applyPlans();
       return changed;
@@ -166,7 +191,7 @@
   /* 清掉這台裝置上屬於使用者的資料（登入、登出、換人時） */
   App.wipeUser = function () {
     const pre = App.store.key('');
-    const keep = /^(planOverride|plansRemote|authOn|roster)$/;
+    const keep = /^(planOverride|plansRemote|docsRemote|beVer|authOn|roster)$/;
     try { Object.keys(localStorage).filter((k) => k.startsWith(pre) && !keep.test(k.slice(pre.length))).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* 略過 */ }
     Object.keys(guestProg).forEach((k) => delete guestProg[k]);
   };
