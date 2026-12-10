@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const App = (window.App = {});
-  const VER = '20261210f';
+  const VER = '20261210g';
 
   /* ---------- DOM ---------- */
   App.h = function h(tag, attrs, ...kids) {
@@ -305,10 +305,12 @@
     return { seen, total: meta.units || 0, pass, done: pass && seen >= (meta.units || 0), score: p.quiz && p.quiz.score, p };
   };
   /* 企業年度計畫中的場次 */
+  /* 新進人員課程不排場次：新人到職當日自行上課，並自行登記上課日期 */
+  App.selfPaced = (id) => !!id && (App.courseMeta(id) || {}).type === 'onboarding';
   App.sessions = function (year) {
     const plans = (App.tenant && App.tenant.plans) || {};
     const out = [];
-    for (const [y, p] of Object.entries(plans)) if (!year || +y === +year) (p.sessions || []).forEach((s) => out.push(Object.assign({ year: +y }, s)));
+    for (const [y, p] of Object.entries(plans)) if (!year || +y === +year) (p.sessions || []).forEach((s) => { if (!App.selfPaced(s.courseId)) out.push(Object.assign({ year: +y }, s)); });
     return out.sort((a, b) => a.date.localeCompare(b.date));
   };
 

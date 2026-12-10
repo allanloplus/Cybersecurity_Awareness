@@ -28,10 +28,11 @@
     if (!year || !plans()[year]) year = ys[ys.length - 1] || String(App.now().getFullYear() + 1);
     const p = plans()[year] || { title: year + ' 年度資訊安全訓練計畫', preparedBy: '', approverRole: '主管', approvedBy: '', approvedDate: '', goals: [], sessions: [] };
     const edit = (s, k, ph, w) => h('input', { value: s[k] || '', placeholder: ph, style: { width: w || '100%' }, onchange: (e) => { s[k] = e.target.value.trim(); savePlan(year, p); } });
-    const opts = [h('optgroup', { label: '平台課程' }, App.courses().map((c) => h('option', { value: 'c:' + c.id }, c.id + ' ' + c.title))),
+    const opts = [h('optgroup', { label: '平台課程' }, App.courses().filter((c) => c.type !== 'onboarding').map((c) => h('option', { value: 'c:' + c.id }, c.id + ' ' + c.title))),
       App.LIBRARY.filter((c) => c.cat !== 'game').map((c) => h('optgroup', { label: '資料庫｜' + c.name }, c.items.map((x) => h('option', { value: 'l:' + x.id }, x.t))))];
     const sel = h('select', {}, opts);
-    const types = { onboarding: 0, annual: 0, pro: 0 };
+    const types = { onboarding: 0, annual: 0, pro: 0 }, onbs = App.courses().filter((c) => c.type === 'onboarding' && String(c.year) === String(year));
+    p.sessions = p.sessions.filter((s) => !App.selfPaced(s.courseId));
     p.sessions.forEach((s) => { const m = s.courseId && App.courseMeta(s.courseId); if (m) types[m.type] += 1; });
     const proN = new Set(p.sessions.map((s) => s.courseId).filter((id) => (App.courseMeta(id) || {}).type === 'pro')).size;
     return h('div', {},
@@ -49,12 +50,13 @@
             h('td', {}, edit(s, 'mode', '實體／線上', '6em')), h('td', {}, edit(s, 'place', '地點')), h('td', {}, edit(s, 'instructor', '講師')),
             h('td', { class: 'noprint' }, edit(s, 'code', '簽到碼', '6em')),
             h('td', { class: 'noprint' }, h('button', { class: 'btn small ghost', title: '刪除場次', onclick: () => { if (confirm('刪除這個場次？')) { p.sessions.splice(p.sessions.indexOf(s), 1); savePlan(year, p); App.render(); } } }, '✕')))))),
+        onbs.length ? h('p', {}, h('b', {}, '新進人員課程（不排場次）：'), onbs.map((c) => c.title + '（' + c.hours + ' 小時）').join('、') + '。新人到職當日於平台自行上課並登記上課日期，完成課後測驗、守則簽收與保密切結書後，下載完訓證明（PDF）交人資單位留存。') : null,
         h('p', { class: 'noprint' }, '新增場次：', sel, ' ', h('button', { class: 'btn small', onclick: () => {
           const [k, id] = sel.value.split(':'), n = { id: 'S' + Date.now().toString(36).toUpperCase(), date: year + '-01-01', time: '14:00-17:00', mode: '實體', place: '', instructor: '', code: Math.random().toString(36).slice(2, 7).toUpperCase() };
           n[k === 'c' ? 'courseId' : 'libId'] = id; p.sessions.push(n); savePlan(year, p); App.render(); } }, '＋ 加入')),
         h('h4', {}, '三、法規與制度要求檢核'),
         h('ul', { class: 'checks' },
-          h('li', { class: types.onboarding ? 'ok' : 'ng' }, '新進人員到職資安宣導（含政策、守則與保密切結書）：' + (types.onboarding ? '已排定' : '尚未排定')),
+          h('li', { class: onbs.length ? 'ok' : 'ng' }, '新進人員到職資安宣導（含政策、守則與保密切結書）：' + (onbs.length ? '到職當日自行上課，不排場次；以完訓證明交人資留存' : '本年度尚未上架新進人員課程')),
           h('li', { class: types.annual ? 'ok' : 'ng' }, '年度資安宣導至少 1 次（每次 3 小時）：已排 ' + types.annual + ' 場'),
           h('li', { class: proN >= 4 ? 'ok' : 'ng' }, '資安專業課程至少 4 門（每門 3 小時）：已排 ' + proN + ' 門'),
           h('li', { class: 'ok' }, '所有課程均含課後測驗，簽到與成績留存紀錄')),
@@ -111,8 +113,10 @@
     const report = (c) => {
       const by = new Map();
       recs.filter((r) => r.courseId === c.id && r.empId).forEach((r) => {
-        const x = by.get(r.empId) || { name: r.name, empId: r.empId, dept: r.dept, checkin: null, mode: '', score: null, pass: false, tries: 0 };
+        const x = by.get(r.empId) || { name: r.name, empId: r.empId, dept: r.dept, checkin: null, mode: '', score: null, pass: false, tries: 0, date: '', dts: 0, done: null };
         if (r.type === 'checkin' && (!x.checkin || r.ts < x.checkin)) { x.checkin = r.ts; x.mode = r.mode; }
+        if (r.type === 'checkin' && r.date && !x.done && r.ts >= x.dts) { x.date = String(r.date).slice(0, 10); x.dts = r.ts; }   /* 新人自行登記的上課日期，以最後一次登記為準 */
+        if (r.type === 'complete' && !x.done) { x.done = r; if (r.date) x.date = String(r.date).slice(0, 10); }
         if (r.type === 'quiz') { x.tries += 1; if (x.score === null || r.score > x.score) x.score = r.score; if (r.pass) x.pass = true; }
         by.set(r.empId, x);
       });
@@ -122,18 +126,19 @@
     const signed = (type) => { const m = new Map(); recs.filter((r) => r.type === type && r.empId).sort((a, b) => a.ts - b.ts).forEach((r) => { if (!m.has(r.empId)) m.set(r.empId, r); }); return m; };
     const proofCell = (m, id) => h('td', {}, m.has(id) ? [h('span', { class: 'printonly' }, '✅ ' + App.fmtTime(m.get(id).ts)), App.proofButton(m.get(id), '✅ PDF', 'btn small noprint')] : '—');
     const nda = signed('nda'), ack = signed('ack');
-    const allProofs = [...ack.values(), ...nda.values()];
+    App.proofPool = recs;   /* 讓完訓證明查得到同一位學員的守則簽收與保密切結書紀錄 */
+    const allProofs = [...ack.values(), ...nda.values(), ...recs.filter((r) => r.type === 'complete' && r.empId && App.selfPaced(r.courseId))];
     return h('div', {},
       h('div', { class: 'noprint toolbar' },
         hasBackend ? h('button', { class: 'btn small primary', onclick: loadRemote }, remote ? '↻ 重新載入後端紀錄' : '載入全公司紀錄（後端）') : h('span', { class: 'pill' }, '未設定紀錄後端：只看得到這台裝置的紀錄'),
         h('button', { class: 'btn small', onclick: () => App.downloadCsv(recs, App.tenantId + '_訓練紀錄_' + App.ymd() + '.csv') }, '匯出全部紀錄（CSV）'), h('button', { class: 'btn small', onclick: () => window.print() }, '🖨️ 列印簽到暨測驗紀錄表'),
-        allProofs.length ? h('button', { class: 'btn small', onclick: async (e) => { e.target.disabled = true; for (const r of allProofs) { await App.downloadProof(r); await new Promise((ok) => setTimeout(ok, 400)); } e.target.disabled = false; } }, '📄 下載全部簽署證明（' + allProofs.length + ' 份 PDF）') : null),
+        allProofs.length ? h('button', { class: 'btn small', onclick: async (e) => { e.target.disabled = true; for (const r of allProofs) { await App.downloadProof(r); await new Promise((ok) => setTimeout(ok, 400)); } e.target.disabled = false; } }, '📄 下載全部簽署與完訓證明（' + allProofs.length + ' 份 PDF）') : null),
       hasBackend ? null : h('p', { class: 'hint' }, '要彙整全公司的簽到與成績，請依 backend/README.md 部署 Google 試算表後端，並把網址填入企業設定檔的 backend.url。'),
       courses.map((c) => { const rows = report(c); return h('div', { class: 'sheet' }, h('h3', {}, c.emoji + ' ' + c.title + '　教育訓練簽到暨測驗紀錄表'),
         h('p', { class: 'muted' }, App.tenant.name + '｜' + c.year + ' 年度｜' + App.TYPE[c.type].name + '｜' + c.hours + ' 小時｜應到人數請對照人事名冊'),
-        rows.length ? h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['員工編號', '姓名', '部門', '簽到時間', '方式', '測驗最高分', '次數', '結果'].concat(c.type === 'onboarding' ? ['守則簽收', '保密切結書'] : []).map((x) => h('th', {}, x)))),
-          h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, r.empId), h('td', {}, r.name), h('td', {}, r.dept), h('td', {}, r.checkin ? App.fmtTime(r.checkin) : '—'), h('td', {}, r.mode || ''), h('td', {}, r.score === null ? '—' : r.score), h('td', {}, r.tries || ''),
-            h('td', {}, r.pass && r.checkin ? '✅ 完訓' : r.pass ? '測驗及格' : '未完成'), c.type === 'onboarding' ? [proofCell(ack, r.empId), proofCell(nda, r.empId)] : null)))) : h('p', { class: 'muted' }, '尚無紀錄。')); }));
+        rows.length ? h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['員工編號', '姓名', '部門', c.type === 'onboarding' ? '上課日期（自填）' : '簽到時間', '方式', '測驗最高分', '次數', '結果'].concat(c.type === 'onboarding' ? ['守則簽收', '保密切結書', '完訓證明'] : []).map((x) => h('th', {}, x)))),
+          h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, r.empId), h('td', {}, r.name), h('td', {}, r.dept), h('td', {}, c.type === 'onboarding' ? (r.date || '—') : r.checkin ? App.fmtTime(r.checkin) : '—'), h('td', {}, r.mode || ''), h('td', {}, r.score === null ? '—' : r.score), h('td', {}, r.tries || ''),
+            h('td', {}, r.pass && r.checkin ? '✅ 完訓' : r.pass ? '測驗及格' : '未完成'), c.type === 'onboarding' ? [proofCell(ack, r.empId), proofCell(nda, r.empId), h('td', {}, r.done ? App.proofButton(r.done, '📄 PDF', 'btn small noprint') : '—')] : null)))) : h('p', { class: 'muted' }, '尚無紀錄。')); }));
   }
 
   /* 企業設定與上架狀態 */

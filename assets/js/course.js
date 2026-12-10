@@ -50,6 +50,47 @@
         hybrid ? h('p', { class: 'alt' }, '不在現場、改上線上課？', h('button', { type: 'button', class: 'btn small', onclick: online }, '線上報到（不需簽到碼）')) : null));
     }, '簽到需要你的姓名與員工編號。');
   }
+  /* ---------- 新進人員課程：不排場次，由新人自行登記上課日期 ---------- */
+  App.HR_NOTE = '請下載完訓證明（PDF）並提供給人資單位（HR），作為已完成新進人員資安課程的證明。';
+  App.classDate = (id) => App.progress(id).classDate || '';
+  App.setClassDate = function (id, date) {
+    const p = App.progress(id);
+    if (p.classDate === date) return;
+    p.classDate = date; App.setProgress(id, p);
+    App.addRecord('checkin', { courseId: id, sessionId: 'SELF-' + id, mode: '線上自學', date });
+  };
+  App.completeRec = (id) => App.findRecords('complete', (r) => r.courseId === id)[0];
+  function classDateDialog(c, then) {
+    App.needMe(() => {
+      const today = App.ymd(), cur = App.classDate(c.id);
+      const inp = h('input', { type: 'date', value: cur || today, max: today, required: true });
+      const err = h('p', { class: 'hint err' });
+      const dlg = App.dialog(h('form', { class: 'dialog-form', onsubmit: (e) => {
+        e.preventDefault();
+        const v = inp.value;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { err.textContent = '請選擇上課日期。'; return; }
+        if (v > today) { err.textContent = '上課日期不能是未來的日期。'; return; }
+        App.setClassDate(c.id, v); dlg.close();
+        if (then) then(); else App.render();
+      } },
+        h('h2', {}, '🗓️ 登記上課日期'),
+        h('p', {}, '新進人員課程不排固定場次，請登記你上這門課的日期（通常就是到職當天）。這個日期會印在完訓證明上。'),
+        h('label', { class: 'field' }, h('span', {}, '上課日期', h('b', { class: 'req' }, ' *')), inp), err,
+        h('p', { class: 'cta' }, h('button', { class: 'btn primary' }, then ? '確認並開始上課' : '確認'), h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, '取消'))));
+    }, '登記上課日期前，先讓我們知道你是誰。');
+  }
+  /* 新進人員完訓後的提醒與證明下載 */
+  App.hrBox = function (id) {
+    const rec = App.completeRec(id);
+    if (!rec) return null;
+    const ack = App.findRecords('ack').length, nda = App.findRecords('nda').length;
+    return h('section', { class: 'card hrbox' }, h('h3', {}, '📮 最後一步：把完訓證明交給人資（HR）'),
+      h('p', {}, App.HR_NOTE),
+      ack && nda ? null : h('p', { class: 'hint err' }, '證明上會列出守則簽收與保密切結書的狀態，建議先完成：',
+        ack ? null : h('a', { href: '#rules' }, '簽收員工資安守則'), ack || nda ? null : '、', nda ? null : h('a', { href: '#nda' }, '簽署保密切結書'), '。'),
+      h('p', { class: 'cta' }, App.proofButton(rec, '📄 下載完訓證明（PDF）', 'btn primary big')));
+  };
+
   const sesTitle = (s) => { const m = s.courseId ? App.courseMeta(s.courseId) : App.libItem(s.libId); return m ? (m.title || m.t) : (s.courseId || s.libId); };
   App.sesRow = sesRow;
   function sesRow(s) {
@@ -149,7 +190,8 @@
     const s = App.courseState(m), ses = App.sessions().filter((x) => x.courseId === id);
     const next = c.units.findIndex((u) => !s.p.units[u.id]);
     const canQuiz = s.all || s.attended;
-    const nda = c.type === 'onboarding' ? App.findRecords('nda')[0] : null;
+    const onb = c.type === 'onboarding', nda = onb ? App.findRecords('nda')[0] : null, cd = App.classDate(id);
+    const playHref = '#play/' + id + '/' + (next < 0 ? 0 : next);
     return h('div', { class: 'page course' },
       h('p', {}, h('a', { href: '#courses' }, '← 全部課程')),
       h('section', { class: 'chero', style: { '--c': T.color } },
@@ -157,15 +199,20 @@
         h('div', {}, h('span', { class: 'tag' }, c.year + '｜' + T.emo + ' ' + T.name + '｜' + c.hours + ' 小時｜' + c.level), h('h1', {}, c.title), h('p', { class: 'sub' }, c.subtitle), h('p', {}, F(c.summary)),
           h('p', { class: 'muted' }, '對象：' + c.audience),
           h('p', { class: 'cta' },
-            h('a', { class: 'btn primary big', href: '#play/' + id + '/' + (next < 0 ? 0 : next) }, s.seen === 0 ? '▶ 開始上課' : next < 0 ? '↺ 重看課程' : '▶ 繼續第 ' + (next + 1) + ' 單元'),
+            h('a', { class: 'btn primary big', href: playHref, onclick: onb && !cd ? (e) => { e.preventDefault(); classDateDialog(c, () => App.go(playHref)); } : null }, s.seen === 0 ? '▶ 開始上課' : next < 0 ? '↺ 重看課程' : '▶ 繼續第 ' + (next + 1) + ' 單元'),
             canQuiz ? h('a', { class: 'btn big', href: '#quiz/' + id }, s.pass ? '📝 再測一次' : '📝 課後測驗') : h('span', { class: 'btn big disabled', title: '看完所有單元或完成實體課簽到後開放' }, '🔒 課後測驗'),
             s.done ? h('a', { class: 'btn big', href: '#cert/' + id }, '🎓 完訓證明') : null,
             App.shareButton(Object.assign({ year: c.year, emoji: c.emoji, title: c.title }, m), '🔗 分享課程', 'btn big')))),
       h('section', { class: 'steps-row' },
-        h('span', { class: s.all || s.attended ? 'on' : '' }, '① 上課', h('small', {}, s.attended ? '已簽到' : s.seen + '/' + s.total + ' 單元')),
+        h('span', { class: s.all || s.attended ? 'on' : '' }, '① 上課', h('small', {}, s.attended ? '已簽到' : s.seen + '/' + s.total + ' 單元' + (onb && cd ? '｜' + cd : ''))),
         h('span', { class: s.pass ? 'on' : '' }, '② 課後測驗', h('small', {}, s.score !== undefined ? s.score + ' 分' : c.quiz.pass + ' 分及格')),
         c.type === 'onboarding' ? h('span', { class: nda ? 'on' : '' }, '③ 簽署保密切結書', h('small', {}, nda ? '已簽署' : h('a', { href: '#nda' }, '前往簽署'))) : null,
         h('span', { class: s.done ? 'on' : '' }, (c.type === 'onboarding' ? '④' : '③') + ' 完訓', h('small', {}, s.done ? '🎉' : '尚未完成'))),
+      onb && s.done ? App.hrBox(id) : null,
+      onb ? h('section', { class: 'card' }, h('h3', {}, '🗓️ 我的上課日期'),
+        h('p', {}, '這門課不排固定場次，到職當天自己上完即可；上課日期由你自行登記，會印在完訓證明上。'),
+        h('p', {}, cd ? h('b', { class: 'bigdate' }, cd) : h('span', { class: 'muted' }, '尚未登記'), ' ',
+          s.done ? null : h('button', { class: 'btn small', onclick: () => classDateDialog(c) }, cd ? '修改日期' : '登記上課日期'))) : null,
       ses.length ? h('section', { class: 'card' }, h('h3', {}, '🗓️ 本課程場次與簽到'), h('ul', { class: 'seslist' }, ses.map(sesRow))) : null,
       h('section', { class: 'grid2' },
         h('div', { class: 'card' }, h('h3', {}, '🎯 學完你能'), h('ul', {}, c.objectives.map((x) => h('li', {}, x)))),
@@ -282,7 +329,8 @@
     const u = c.units[+ui];
     if (!u) return App.go('#course/' + id);
     /* 線上自學：第一次開始上課時自動留下線上簽到紀錄 */
-    if (App.me() && !App.findRecords('checkin', (r) => r.courseId === id).length) App.addRecord('checkin', { courseId: id, sessionId: 'ONLINE-' + id, mode: '線上自學', date: App.ymd() });
+    if (c.type === 'onboarding') { if (App.me() && !App.classDate(id)) App.setClassDate(id, App.ymd()); }
+    else if (App.me() && !App.findRecords('checkin', (r) => r.courseId === id).length) App.addRecord('checkin', { courseId: id, sessionId: 'ONLINE-' + id, mode: '線上自學', date: App.ymd() });
 
     const steps = u.scenes.map((s, i) => ({ t: 'scene', i })).concat([{ t: 'check' }, { t: 'activity' }, { t: 'done' }]);
     let si = 0, li = 0, auto = App.store.get('autoplay', true), timer = null, gate = false;
@@ -379,7 +427,8 @@
       App.say('allan', 'smile', '從題庫隨機抽 ' + Q.draw + ' 題，' + Q.pass + ' 分及格。沒過可以再考，每次題目和選項順序都會不一樣。'),
       h('p', {}, h('button', { class: 'btn primary big', onclick: () => App.needMe(run, '測驗成績需要記在你的名下。') }, '開始作答')));
     function run() {
-      if (!App.findRecords('checkin', (r) => r.courseId === id).length) App.addRecord('checkin', { courseId: id, sessionId: 'ONLINE-' + id, mode: '線上自學', date: App.ymd() });
+      if (c.type === 'onboarding') { if (!App.classDate(id)) App.setClassDate(id, App.ymd()); }
+      else if (!App.findRecords('checkin', (r) => r.courseId === id).length) App.addRecord('checkin', { courseId: id, sessionId: 'ONLINE-' + id, mode: '線上自學', date: App.ymd() });
       const qs = App.shuffle(Q.questions).slice(0, Q.draw).map((q) => ({ q, order: App.shuffle([0, 1, 2, 3]), pick: null }));
       const form = h('form', { onsubmit: (e) => { e.preventDefault(); const miss = qs.findIndex((x) => x.pick === null); if (miss >= 0) { App.toast('第 ' + (miss + 1) + ' 題還沒作答'); form.children[miss].scrollIntoView({ behavior: 'smooth', block: 'center' }); return; } result(qs); } },
         qs.map((x, n) => h('fieldset', { class: 'qitem' }, h('legend', {}, (n + 1) + '. ' + F(x.q.q)),
@@ -398,7 +447,8 @@
       if (pass) { App.game.addXp(30, '通過課後測驗'); App.game.badge('firstquiz'); if (score === 100) App.game.badge('perfect'); }
       const st = App.courseState(App.courseMeta(id) || { id, units: c.units.length });
       if (st.done && !App.findRecords('complete', (r) => r.courseId === id).length) {
-        App.addRecord('complete', { courseId: id, score, hours: c.hours });
+        const first = App.findRecords('checkin', (r) => r.courseId === id).sort((a, b) => a.ts - b.ts)[0];
+        App.addRecord('complete', { courseId: id, score, hours: c.hours, date: App.classDate(id) || (first && first.date) || App.ymd() });
         if (c.type === 'annual') App.game.badge('allyear');
       }
       box.replaceChildren(h('h1', { class: 'ptitle' }, '成績：' + score + ' 分', h('small', {}, pass ? '及格 🎉' : '未達 ' + Q.pass + ' 分')),
@@ -406,6 +456,7 @@
         h('p', { class: 'cta' }, pass && st.done ? h('a', { class: 'btn primary big', href: '#cert/' + id }, '🎓 完訓證明') : null,
           pass && c.type === 'onboarding' && !App.findRecords('nda').length ? h('a', { class: 'btn primary big', href: '#nda' }, '🤐 下一步：簽署保密切結書') : null,
           pass ? null : h('button', { class: 'btn primary big', onclick: run }, '再考一次'), h('a', { class: 'btn big', href: '#course/' + id }, '回課程首頁')),
+        pass && st.done && c.type === 'onboarding' ? App.hrBox(id) : null,
         h('h2', { class: 'stitle' }, '逐題解析'),
         qs.map((x, n) => { const ok = x.pick === x.q.answer; return h('div', { class: 'review ' + (ok ? 'ok' : 'ng') }, h('p', { class: 'q' }, (ok ? '⭕ ' : '❌ ') + (n + 1) + '. ' + F(x.q.q)),
           ok ? null : h('p', {}, '你的答案：' + F(x.q.options[x.pick])), h('p', {}, h('b', {}, '正確答案：'), F(x.q.options[x.q.answer])), h('p', { class: 'why' }, F(x.q.why))); }));
@@ -419,15 +470,16 @@
   App.route(/^cert\/([\w-]+)$/, async (id) => {
     const c = await App.loadCourse(id), st = App.courseState(App.courseMeta(id) || { id, units: c.units.length }), me = App.me();
     if (!st.done || !me) return h('div', { class: 'page narrow' }, App.say('arale', 'explain', '完成上課（或實體課簽到）並通過課後測驗後，就能領完訓證明。'), h('p', {}, h('a', { class: 'btn', href: '#course/' + id }, '回課程')));
-    const t = App.tenant;
+    const t = App.tenant, rec = App.completeRec(id), onb = c.type === 'onboarding', cd = (rec && rec.date) || App.classDate(id);
     return h('div', { class: 'page narrow' },
       h('div', { class: 'cert' }, h('div', { class: 'cert-in' },
         h('p', { class: 'org' }, t.logo + ' ' + t.name), h('h1', {}, '完訓證明'),
         h('p', { class: 'nm' }, me.name), h('p', {}, me.empId + (me.dept ? '｜' + me.dept : '')),
         h('p', {}, '已完成 ' + c.year + ' 年度' + App.TYPE[c.type].name + '課程'), h('h2', {}, c.emoji + ' ' + c.title),
-        h('p', {}, '訓練時數 ' + c.hours + ' 小時｜課後測驗 ' + st.score + ' 分｜' + App.ymd(new Date(st.p.quiz.ts))),
+        h('p', {}, '訓練時數 ' + c.hours + ' 小時｜課後測驗 ' + st.score + ' 分｜' + (onb && cd ? '上課日期 ' + cd : App.ymd(new Date(st.p.quiz.ts)))),
         h('div', { class: 'cert-foot' }, App.charImg('allan', 'smile'), h('p', {}, '講師：Allan Lo 顧問 與 AI 小助手阿拉蕾', h('br'), h('small', {}, '資安學堂｜企業資安教育訓練平台')), App.charImg('arale', 'thumb')))),
-      h('p', { class: 'cta noprint' }, h('button', { class: 'btn primary', onclick: () => window.print() }, '🖨️ 列印／存成 PDF'), h('a', { class: 'btn', href: '#course/' + id }, '回課程')));
+      onb ? h('div', { class: 'noprint' }, App.hrBox(id)) : null,
+      h('p', { class: 'cta noprint' }, !onb && rec ? App.proofButton(rec, '📄 下載完訓證明（PDF）', 'btn primary') : null, h('button', { class: 'btn' + (rec ? '' : ' primary'), onclick: () => window.print() }, '🖨️ 列印這一頁'), h('a', { class: 'btn', href: '#course/' + id }, '回課程')));
   });
 
   /* ---------- 保密切結書線上簽署 ---------- */

@@ -105,7 +105,7 @@
   function missionCard(type, list) {
     const T = App.TYPE[type], st = list.map((m) => [m, App.courseState(m)]);
     const done = st.filter(([, s]) => s.done).length;
-    const need = { onboarding: '到職當天完成', annual: '每年至少 1 次・3 小時', pro: '每年至少 4 門・每門 3 小時' }[type];
+    const need = { onboarding: '到職當天完成・上課日期自行登記', annual: '每年至少 1 次・3 小時', pro: '每年至少 4 門・每門 3 小時' }[type];
     const next = st.find(([, s]) => !s.done);
     return h('div', { class: 'mission' + (done === list.length && list.length ? ' done' : ''), style: { '--c': T.color } },
       h('div', { class: 'm-head' }, h('span', { class: 'emo' }, T.emo), h('div', {}, h('h3', {}, T.name + '課程'), h('small', {}, need)), h('b', { class: 'count' }, done + ' / ' + list.length)),

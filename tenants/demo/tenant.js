@@ -40,7 +40,6 @@ window.TENANTS["demo"] = Object.assign(window.TENANTS["demo"] || {}, {
       approvedDate: '',
       goals: ['新進人員到職當日完成資安規定宣導與保密切結書簽署，完成率 100%', '全員每年至少完成 1 次資安認知訓練（3 小時）並通過測驗，完成率 100%', '資訊與資安人員全年完成 4 門專業課程（合計 12 小時）'],
       sessions: [
-        { id: 'S2701', courseId: '2027-N1', date: '2027-01-04', time: '09:30-11:00', mode: '實體＋線上', place: '人資訓練教室／線上自學', instructor: '人資單位、資訊安全工作小組', code: 'N1JAN', note: '每月新進人員到職日辦理' },
         { id: 'S2702', courseId: '2027-P1', date: '2027-02-24', time: '14:00-17:00', mode: '實體', place: '大會議室', instructor: 'Allan Lo 顧問', code: 'AGENT' },
         { id: 'S2703', courseId: '2027-A1', date: '2027-03-17', time: '14:00-17:00', mode: '實體＋線上', place: '大會議室／線上同步', instructor: 'Allan Lo 顧問', code: 'AI2027', note: '未能出席者於 4/30 前完成線上課程與測驗' },
         { id: 'S2704', courseId: '2027-P2', date: '2027-05-19', time: '14:00-17:00', mode: '實體', place: '大會議室', instructor: 'Allan Lo 顧問', code: 'PASSKEY' },

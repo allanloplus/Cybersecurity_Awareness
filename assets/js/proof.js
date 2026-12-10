@@ -12,7 +12,7 @@
     ack: { title: '閱讀簽收證明', file: '簽收證明', act: '於平台閱讀全文後，按下「我已閱讀並同意遵守」', declare: '本人已閱讀下列文件全文，瞭解其內容並同意遵守。' },
     nda: { title: '線上簽署證明', file: '簽署證明', act: '於平台逐條勾選確認、輸入姓名並手寫簽名後，按下「確認簽署」', declare: '本人已逐條閱讀並瞭解下列義務，同意遵守並完成簽署。' }
   };
-  App.proofTypes = Object.keys(KIND);
+  App.proofTypes = Object.keys(KIND).concat('complete');   /* complete：課程完訓證明（新進人員課程會提醒交給人資） */
 
   const two = (n) => String(n).padStart(2, '0');
   function fullTime(ts) {
@@ -101,6 +101,18 @@
         });
         y += 26;
       },
+      /* 醒目的提醒框 */
+      notice(title, str) {
+        font(24, false);
+        const lines = wrap(str, W - 2 * M - 56), hh = 62 + lines.length * 38 + 20;
+        room(hh + 20);
+        ctx.fillStyle = '#fff6d6'; ctx.fillRect(M, y, W - 2 * M, hh);
+        ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.strokeRect(M, y, W - 2 * M, hh);
+        font(26, true); ctx.fillStyle = INK; ctx.fillText(title, M + 28, y + 20);
+        font(24, false);
+        lines.forEach((ln, i) => ctx.fillText(ln, M + 28, y + 62 + i * 38));
+        y += hh + 28;
+      },
       heading(str) { room(90); api.text(str, { size: 27, bold: true, after: 4 }); api.rule(); },
       sign(img, name, note) {
         const bw = 470, bh = 160;
@@ -181,6 +193,7 @@
 
   /* 產生一筆紀錄的證明；回傳 { blob, name } */
   App.proofBlob = async function (rec) {
+    if (rec.type === 'complete') return completeBlob(rec);
     const K = KIND[rec.type];
     if (!K) throw new Error('這類紀錄不需要簽署證明');
     const t = App.tenant, d = docOf(rec.type), me = App.me() || {};
@@ -224,6 +237,45 @@
     return { blob: buildPdf(pages, { title: title + '｜' + rec.name, author: t.name, subject: rec.doc || d.label }),
       name: [K.file, safe(d.name), safe(rec.empId), safe(rec.name), dt.getFullYear() + two(dt.getMonth() + 1) + two(dt.getDate())].join('_') + '.pdf', pages: pages.length };
   };
+
+  /* 課程完訓證明；新進人員課程會列出守則簽收與保密切結書的狀態，並提醒交給人資 */
+  async function completeBlob(rec) {
+    const t = App.tenant, m = App.courseMeta(rec.courseId) || {}, T = App.TYPE[m.type] || { name: '' }, onb = m.type === 'onboarding';
+    const seen = new Set(), pool = (App.proofPool || []).concat(App.records()).filter((r) => r.empId === rec.empId && !seen.has(r.id) && seen.add(r.id));
+    const firstOf = (type) => pool.filter((r) => r.type === type).sort((a, b) => a.ts - b.ts)[0];
+    const date = (rec.date && String(rec.date).slice(0, 10)) || '';
+    if (document.fonts && document.fonts.load) await Promise.all([document.fonts.load('500 24px "Noto Sans TC"', '資安'), document.fonts.load('700 24px "Noto Sans TC"', '資安')]).catch(() => {});
+    const title = (onb ? '新進人員資安課程' : '資安課程') + '完訓證明';
+    const doc = Doc([t.name, title], ['紀錄編號 ' + rec.id + '｜產生時間 ' + fullTime(Date.now()), '本證明由「資安學堂」企業資安教育訓練平台依線上訓練紀錄產生。']);
+    doc.gap(4);
+    doc.text(title, { size: 44, bold: true, align: 'center', after: 6 });
+    doc.text(t.name, { size: 25, color: MUTED, align: 'center', after: 26 });
+    if (onb) doc.notice('請將本證明提供給人資單位（HR）', '本證明用來向人資單位說明：' + rec.name + ' 已完成新進人員資安課程。請將本檔案（或列印後的紙本）交給人資單位留存。');
+    const rows = [['課程', (m.title || rec.courseId) + '（' + rec.courseId + '）'], ['課程類別', (m.year ? m.year + ' 年度｜' : '') + T.name + '課程'], ['訓練時數', (rec.hours || m.hours || '') + ' 小時'],
+      ['姓名', rec.name], ['員工編號', rec.empId], ['部門', rec.dept], ['電子信箱', rec.email],
+      ['上課日期', date ? date + (onb ? '（學員自行登記）' : '') : '—'], ['課後測驗', rec.score + ' 分（及格）'], ['完訓時間', fullTime(rec.ts)]];
+    if (onb) {
+      const ack = firstOf('ack'), nda = firstOf('nda');
+      rows.push(['員工資安守則簽收', ack ? '已簽收｜' + fullTime(ack.ts) + (ack.doc ? '｜' + ack.doc : '') : '尚未簽收（產生本證明時查無紀錄）']);
+      rows.push(['保密切結書簽署', nda ? '已簽署｜' + fullTime(nda.ts) + (nda.doc ? '｜' + nda.doc : '') : '尚未簽署（產生本證明時查無紀錄）']);
+    }
+    rows.push(['紀錄編號', rec.id]);
+    doc.table(rows.filter((r) => r[0] !== '電子信箱' || r[1]));
+    doc.heading('聲明');
+    doc.text('本人已於上列上課日期完成本課程，並通過課後測驗。', { after: 22 });
+    doc.sign(null, rec.name, '本項為線上訓練紀錄，沒有手寫簽名；以平台的訓練紀錄為憑。\n學員：' + rec.name + '（' + rec.empId + '）\n完訓時間：' + fullTime(rec.ts));
+    if (onb) {
+      doc.heading('人資單位收執');
+      doc.table([['收件人／日期', ' ']]);
+    }
+    doc.heading('說明');
+    [onb ? '上課日期由學員自行登記；完訓時間、測驗成績與紀錄編號由平台記錄，可與訓練承辦人保存的訓練紀錄核對。' : '本證明依學員在平台留下的紀錄產生，可與訓練承辦人保存的訓練紀錄核對。',
+      onb ? '守則簽收與保密切結書另有各自的簽署證明（PDF），可於平台下載。' : ''].filter(Boolean).forEach((s) => doc.text('・' + s, { size: 21, color: MUTED, after: 4 }));
+    const pages = doc.finish();
+    const safe = (s) => String(s || '').replace(/[\\/:*?"<>|\s]+/g, '');
+    return { blob: buildPdf(pages, { title: title + '｜' + rec.name, author: t.name, subject: m.title || rec.courseId }),
+      name: ['完訓證明', safe(rec.courseId), safe(rec.empId), safe(rec.name), (date || App.ymd(new Date(rec.ts))).replace(/-/g, '')].join('_') + '.pdf', pages: pages.length };
+  }
 
   App.downloadProof = async function (rec) {
     try {

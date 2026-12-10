@@ -35,7 +35,6 @@ window.TENANTS['seaside'] = Object.assign(window.TENANTS['seaside'] || {}, {
       approvedBy: '', approvedDate: '',
       goals: ['新進門市與總部人員到職當日完成資安守則宣導', '全體員工每年完成 1 次資安宣導並通過測驗'],
       sessions: [
-        { id: 'H2701', courseId: '2027-N1', date: '2027-01-11', time: '10:00-11:30', mode: '線上', place: '線上自學', instructor: '人資部', code: 'HELLO' },
         { id: 'H2702', courseId: '2027-A1', date: '2027-04-14', time: '14:00-17:00', mode: '線上', place: '線上自學（門市分批）', instructor: '資訊部', code: 'SEA27' }
       ]
     }
