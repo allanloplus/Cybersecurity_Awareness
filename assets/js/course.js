@@ -386,7 +386,7 @@
     const box = h('div', { class: 'page narrow' });
     if (done) {
       box.append(h('h1', { class: 'ptitle' }, '🤐 ' + (n.title || '保密切結書')), App.say('arale', 'thumb', done.name + ' 已於 ' + App.fmtTime(done.ts) + ' 完成線上簽署。'),
-        App.store.get('ndaSig') ? h('img', { class: 'sigimg', src: App.store.get('ndaSig'), alt: '簽名' }) : null, h('p', {}, h('a', { class: 'btn', href: '#courses' }, '回巷口教室')));
+        App.store.get('ndaSig') ? h('img', { class: 'sigimg', src: App.store.get('ndaSig'), alt: '簽名' }) : null, h('p', {}, App.proofButton(done, '📄 下載簽署證明（PDF）', 'btn primary'), ' ', h('a', { class: 'btn', href: '#courses' }, '回巷口教室')));
       return box;
     }
     const cv = h('canvas', { class: 'sig', width: 600, height: 180, 'aria-label': '簽名區' });

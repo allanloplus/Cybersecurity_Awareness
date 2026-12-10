@@ -118,18 +118,22 @@
       });
       return [...by.values()].sort((a, b) => a.empId.localeCompare(b.empId));
     };
-    const signed = (type) => new Set(recs.filter((r) => r.type === type).map((r) => r.empId));
+    /* 每位學員最早的一筆簽署紀錄（守則簽收、保密切結書），可下載 PDF 證明 */
+    const signed = (type) => { const m = new Map(); recs.filter((r) => r.type === type && r.empId).sort((a, b) => a.ts - b.ts).forEach((r) => { if (!m.has(r.empId)) m.set(r.empId, r); }); return m; };
+    const proofCell = (m, id) => h('td', {}, m.has(id) ? [h('span', { class: 'printonly' }, '✅ ' + App.fmtTime(m.get(id).ts)), App.proofButton(m.get(id), '✅ PDF', 'btn small noprint')] : '—');
     const nda = signed('nda'), ack = signed('ack');
+    const allProofs = [...ack.values(), ...nda.values()];
     return h('div', {},
       h('div', { class: 'noprint toolbar' },
         hasBackend ? h('button', { class: 'btn small primary', onclick: loadRemote }, remote ? '↻ 重新載入後端紀錄' : '載入全公司紀錄（後端）') : h('span', { class: 'pill' }, '未設定紀錄後端：只看得到這台裝置的紀錄'),
-        h('button', { class: 'btn small', onclick: () => App.downloadCsv(recs, App.tenantId + '_訓練紀錄_' + App.ymd() + '.csv') }, '匯出全部紀錄（CSV）'), h('button', { class: 'btn small', onclick: () => window.print() }, '🖨️ 列印簽到暨測驗紀錄表')),
+        h('button', { class: 'btn small', onclick: () => App.downloadCsv(recs, App.tenantId + '_訓練紀錄_' + App.ymd() + '.csv') }, '匯出全部紀錄（CSV）'), h('button', { class: 'btn small', onclick: () => window.print() }, '🖨️ 列印簽到暨測驗紀錄表'),
+        allProofs.length ? h('button', { class: 'btn small', onclick: async (e) => { e.target.disabled = true; for (const r of allProofs) { await App.downloadProof(r); await new Promise((ok) => setTimeout(ok, 400)); } e.target.disabled = false; } }, '📄 下載全部簽署證明（' + allProofs.length + ' 份 PDF）') : null),
       hasBackend ? null : h('p', { class: 'hint' }, '要彙整全公司的簽到與成績，請依 backend/README.md 部署 Google 試算表後端，並把網址填入企業設定檔的 backend.url。'),
       courses.map((c) => { const rows = report(c); return h('div', { class: 'sheet' }, h('h3', {}, c.emoji + ' ' + c.title + '　教育訓練簽到暨測驗紀錄表'),
         h('p', { class: 'muted' }, App.tenant.name + '｜' + c.year + ' 年度｜' + App.TYPE[c.type].name + '｜' + c.hours + ' 小時｜應到人數請對照人事名冊'),
         rows.length ? h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['員工編號', '姓名', '部門', '簽到時間', '方式', '測驗最高分', '次數', '結果'].concat(c.type === 'onboarding' ? ['守則簽收', '保密切結書'] : []).map((x) => h('th', {}, x)))),
           h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, r.empId), h('td', {}, r.name), h('td', {}, r.dept), h('td', {}, r.checkin ? App.fmtTime(r.checkin) : '—'), h('td', {}, r.mode || ''), h('td', {}, r.score === null ? '—' : r.score), h('td', {}, r.tries || ''),
-            h('td', {}, r.pass && r.checkin ? '✅ 完訓' : r.pass ? '測驗及格' : '未完成'), c.type === 'onboarding' ? [h('td', {}, ack.has(r.empId) ? '✅' : '—'), h('td', {}, nda.has(r.empId) ? '✅' : '—')] : null)))) : h('p', { class: 'muted' }, '尚無紀錄。')); }));
+            h('td', {}, r.pass && r.checkin ? '✅ 完訓' : r.pass ? '測驗及格' : '未完成'), c.type === 'onboarding' ? [proofCell(ack, r.empId), proofCell(nda, r.empId)] : null)))) : h('p', { class: 'muted' }, '尚無紀錄。')); }));
   }
 
   /* 企業設定與上架狀態 */

@@ -221,7 +221,10 @@ body[data-route="play"] #foot { display: none; }
   .units a { padding-right: 16px; } .units .min { position: static; transform: none; display: block; } .memgrid { grid-template-columns: repeat(3, 1fr); } .p-head b { order: 5; flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+.printonly { display: none; }
 @media print {
+  .printonly { display: inline; }
   #top, #foot, .noprint, #toast { display: none !important; } body { background: #fff; } .page { max-width: none; padding: 0; }
   .sheet, .cert, .card { box-shadow: none; break-inside: avoid; } .tbl input { border: 0; padding: 0; } .sheet { border: 0; padding: 0 0 12px; }
 }

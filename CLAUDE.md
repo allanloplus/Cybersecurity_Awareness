@@ -17,6 +17,7 @@
 ## 結構
 
 - `index.html`、`assets/js/*.js`、`assets/css/app.css`：平台本體。`core.js` 核心、`home.js` 巷口與公佈欄、`course.js` 課程播放器／測驗／簽到／保密切結書、`games.js` 小遊戲、`admin.js` 管理區。
+- `assets/js/proof.js`：簽署證明 PDF。需要「閱讀並簽署」的紀錄（`ack` 守則簽收、`nda` 保密切結書）都能下載 PDF 證明（公佈欄、保密切結書頁、我的紀錄、管理區訓練紀錄）。**新增需要閱讀簽署的紀錄類別時，在 `proof.js` 的 `KIND` 與 `docOf` 補上，讓它也能產生 PDF。**
 - `courses/<年度>/<代號>/course.js`：教材，格式見 `docs/COURSE_FORMAT.md`。`voice/` 與 `courses/registry.js` 是工具產生的，不要手改。
 - `tenants/<企業>/tenant.js`（手動維護的設定）與 `policy.js`（由 Word 檔產生的政策與守則）。網址 `?t=<企業代號>` 切換。
 - `assets/js/library-data.js`：課程資料庫，收錄 Allan 其他 repo 的課程、測驗與遊戲（以連結方式）。Allan 有新的課程網站時加在這裡。
