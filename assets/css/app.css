@@ -276,3 +276,8 @@ select { max-width: 100%; } .admin .card { overflow-x: auto; } .board { max-heig
 .logout-btn { flex: none; margin-left: 6px; padding: 4px 10px; border-radius: 999px; border: 2px solid var(--ink); background: var(--yellow); font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; }
 
 .pill.req { background: var(--coral); color: #fff; margin-left: 0; } .ccard .pill.req { align-self: flex-start; } .mission li .pill.req { margin-left: 6px; font-size: 11px; } .reqline { margin: 6px 0; font-size: 13px; font-weight: 700; }
+
+/* 版面風格切換鈕（漫畫版／正式版；正式版的樣式在 theme-lms.css） */
+.theme-btn { flex: none; display: inline-flex; gap: 4px; align-items: center; padding: 4px 10px; border-radius: 999px; border: 2px solid var(--ink); background: #fff; color: var(--ink); font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.theme-btn i { font-style: normal; } .theme-link { background: none; border: 0; padding: 0; color: var(--navy); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font-size: inherit; }
+@media (max-width: 760px) { .theme-btn span { display: none; } .theme-btn { padding: 4px 7px; } #top { gap: 6px; } .brand { flex: 1 1 0; min-width: 0; } .brand > span:last-child { min-width: 0; } .brand small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }

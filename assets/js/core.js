@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const App = (window.App = {});
-  const VER = '20261210u';
+  const VER = '20261210v';
 
   /* ---------- DOM ---------- */
   App.h = function h(tag, attrs, ...kids) {
@@ -23,6 +23,9 @@
     return el;
   };
   const h = App.h;
+  /* 瀏覽器內建的 replaceChildren 遇到 null 會印出「null」、遇到陣列會印出「[object …]」（測驗的逐題解析、互動題都踩過）：統一攤平並濾掉空值，和 h() 的規則一致 */
+  const nativeReplace = Element.prototype.replaceChildren;
+  Element.prototype.replaceChildren = function (...kids) { return nativeReplace.apply(this, kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false)); };
   App.esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   App.$ = (sel, root) => (root || document).querySelector(sel);
   App.shuffle = function (arr, rnd) {
@@ -352,7 +355,7 @@
     const css = [...document.querySelectorAll('link[rel=stylesheet]')].map((l) => '<link rel="stylesheet" href="' + l.href + '">').join('');
     const w = window.open('', '_blank');
     if (!w) { App.toast('瀏覽器擋住了新分頁。請允許彈出視窗，或在新分頁開啟平台後再列印。', 'err'); return; }
-    w.document.write('<!DOCTYPE html><html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + document.title.replace(/</g, '&lt;') + '</title>' +
+    w.document.write('<!DOCTYPE html><html lang="zh-Hant-TW" data-theme="' + App.theme() + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + document.title.replace(/</g, '&lt;') + '</title>' +
       '<base href="' + location.href.split(/[?#]/)[0] + '">' + css + '</head><body class="' + document.body.className + ' printwin">' +
       '<p class="noprint printbar"><button class="btn primary" onclick="window.print()">🖨️ 列印</button> <button class="btn" onclick="window.close()">✕ 關閉</button> <span>這是列印專用的預覽頁，列印或取消後會自動關閉。若沒有跳出列印視窗，請按「列印」或 Ctrl＋P（Mac：⌘＋P）。</span></p>' +
       '<main id="app">' + body.innerHTML + '</main></body></html>');
@@ -563,6 +566,23 @@
     location.hash = '#home';
   };
 
+  /* ---------- 版面風格 ---------- */
+  /* 兩種風格，內容與功能相同：comic 貼紙漫畫版（預設）、lms 正式的企業 LMS 版（assets/css/theme-lms.css）。
+     順序：網址 ?theme= → 使用者上次的選擇（這台裝置，各企業共用）→ 企業設定 tenant.theme → 漫畫版。 */
+  App.THEMES = { comic: ['🎨', '漫畫版'], lms: ['🏢', '正式版'] };
+  const themePick = () => { try { const q = new URLSearchParams(location.search).get('theme'); if (App.THEMES[q]) localStorage.setItem('sa:theme', q); return localStorage.getItem('sa:theme'); } catch (e) { return null; } };
+  App.theme = () => (App.THEMES[document.documentElement.dataset.theme] ? document.documentElement.dataset.theme : 'comic');
+  App.initTheme = function () { const p = themePick(), d = App.tenant && App.tenant.theme; document.documentElement.dataset.theme = App.THEMES[p] ? p : App.THEMES[d] ? d : 'comic'; };
+  App.setTheme = function (id) {
+    if (!App.THEMES[id]) return;
+    try { localStorage.setItem('sa:theme', id); } catch (e) { /* 無痕模式：這次有效，下次回到預設 */ }
+    document.documentElement.dataset.theme = id;
+    App.renderTop(); App.renderFoot();
+    App.toast('已切換為' + App.THEMES[id][1] + '，內容與紀錄都不變');
+  };
+  const themeSwitch = (cls) => { const to = App.theme() === 'lms' ? 'comic' : 'lms', [e, n] = App.THEMES[to];
+    return h('button', { type: 'button', class: cls, title: '切換版面風格：改用' + n + '（內容相同）', 'aria-label': '切換版面風格：改用' + n, onclick: () => App.setTheme(to) }, cls === 'theme-btn' ? [h('i', {}, e), h('span', {}, n)] : e + ' 改用' + n); };
+
   /* ---------- 頁首／頁尾 ---------- */
   const NAV = [['home', '🎓', '我的訓練'], ['courses', '🏫', '課程'], ['plan', '📅', '年度計畫'], ['rules', '📌', '政策與守則'], ['break', '☕', '下課十分鐘'], ['me', '🎒', '學習護照']];
   const NAV_OF = { course: 'courses', play: 'courses', quiz: 'courses', cert: 'courses', library: 'courses', nda: 'courses', checkin: 'plan', today: 'break', games: 'break', game: 'break', more: 'break' };
@@ -572,6 +592,7 @@
       h('a', { class: 'brand', href: '#home' }, h('span', { class: 'lantern' }, '🎓'), h('span', {}, h('b', {}, '資安學堂'), h('small', {}, t ? t.logo + ' ' + t.short + '｜資安教育訓練' : ''))),
       h('nav', { class: 'nav', 'aria-label': '主選單' }, NAV.map(([r, e, n]) => h('a', { href: '#' + r, class: cur === r ? 'on' : null, 'aria-current': cur === r ? 'page' : null }, h('i', {}, e), h('span', {}, n)))),
       h('a', { class: 'me-chip', href: '#me', title: '我的學習護照' }, h('span', { class: 'fire' }, '🔥' + (g.streak || 0)), h('span', { class: 'xp' }, '⭐' + g.xp), h('span', { class: 'nm' }, me ? me.name : App.authOn() ? '訪客｜登入' : '訪客')),
+      themeSwitch('theme-btn'),
       ...(App.authOn() && App.session() ? [h('button', { type: 'button', class: 'logout-btn', title: '登出', onclick: () => App.confirm('要登出嗎？這台裝置上的個人紀錄會清除（公司後端的紀錄不受影響）。', '登出').then((ok) => ok && App.logout()) }, '登出')] : []));
   };
   App.renderFoot = function () {
@@ -579,7 +600,7 @@
     App.$('#foot').replaceChildren(
       h('p', {}, '創意規劃：', h('a', { href: 'https://www.123hi.org/', target: '_blank', rel: 'noopener' }, 'Allan Lo 顧問'), '｜角色：Allan 顧問與 AI 小助手阿拉蕾｜課程內容由 AI 依公開資安情資與法規生成，經顧問審閱'),
       App.backendUrl() ? h('p', {}, '本平台會記錄上課紀錄與連線 IP、地區，供 ' + t.short + ' 的訓練管理使用。') : null,
-      h('p', {}, t ? '目前企業：' + t.name + '　' : '', h('a', { href: '#admin' }, '⚙️ 訓練管理（承辦人／講師）'),
+      h('p', {}, t ? '目前企業：' + t.name + '　' : '', h('a', { href: '#admin' }, '⚙️ 訓練管理（承辦人／講師）'), '　版面風格：', themeSwitch('theme-link'),
         App.DEMO_TENANTS.includes(App.tenantId) ? h('span', {}, '　切換示範企業：', App.DEMO_TENANTS.filter((id) => (window.TENANT_LIST || []).includes(id)).map((id) => h('a', { href: '?t=' + id + '#home', class: 'tswitch' + (id === App.tenantId ? ' on' : '') }, id))) : null));
   };
 
@@ -590,6 +611,7 @@
       App.$('#app').replaceChildren(h('p', { class: 'boot' }, '讀不到企業設定：' + e.message));
       return;
     }
+    App.initTheme();
     document.title = App.tenant.short + ' 資安教育訓練平台｜資安學堂';
     App.game.visit();
     App.renderFoot();

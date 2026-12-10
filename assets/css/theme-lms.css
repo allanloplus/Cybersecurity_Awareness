@@ -1,0 +1,123 @@
+/* 第二種版面風格：正式的企業 LMS 風格。內容與功能完全相同，只換外觀；由 <html data-theme="lms"> 啟用（預設是漫畫版，見 core.js 的 App.setTheme）。 */
+html[data-theme="lms"] {
+  --ink: #1f2a37; --paper: #f3f5f8; --card: #fff; --cream: #eef3f9;
+  --navy: #12407c; --teal: #0e7c86; --yellow: #f2b632; --coral: #d6453d; --purple: #6657c9; --green: #1e8a52; --red: #c0392b;
+  --muted: #5b6676; --edge: #d5dbe4; --blue: #1a56b0; --line: 1px solid var(--edge); --sh: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08); --r: 8px;
+}
+[data-theme="lms"] body { background: var(--paper); background-image: none; line-height: 1.65; }
+[data-theme="lms"] h1, [data-theme="lms"] h2, [data-theme="lms"] h3, [data-theme="lms"] h4 { font-weight: 700; }
+[data-theme="lms"] a { color: var(--blue); }
+[data-theme="lms"] :focus-visible { outline: 2px solid var(--blue); }
+
+/* 頁首：白底工具列，選單用底線標示目前位置 */
+[data-theme="lms"] #top { background: #fff; color: var(--ink); border-bottom: var(--line); box-shadow: 0 1px 3px rgba(16, 24, 40, .06); padding: 0 20px; min-height: 56px; }
+[data-theme="lms"] .brand { color: var(--navy); } [data-theme="lms"] .brand .lantern { font-size: 22px; } [data-theme="lms"] .brand b { font-size: 17px; font-weight: 700; } [data-theme="lms"] .brand small { color: var(--muted); }
+[data-theme="lms"] .nav { align-self: stretch; gap: 0; }
+[data-theme="lms"] .nav a { color: var(--muted); border-radius: 0; padding: 0 13px; font-weight: 500; border-bottom: 3px solid transparent; border-top: 3px solid transparent; }
+[data-theme="lms"] .nav a i { display: none; }
+[data-theme="lms"] .nav a:hover { background: var(--cream); color: var(--navy); }
+[data-theme="lms"] .nav a.on { background: transparent; color: var(--navy); font-weight: 700; border-bottom-color: var(--navy); }
+[data-theme="lms"] .me-chip { border: var(--line); border-radius: 6px; background: var(--paper); font-weight: 500; }
+[data-theme="lms"] .logout-btn, [data-theme="lms"] .theme-btn { border: var(--line); border-radius: 6px; background: #fff; font-weight: 500; }
+[data-theme="lms"] #foot { border-top: var(--line); background: #fff; }
+
+/* 版面與卡片 */
+[data-theme="lms"] .page { max-width: 1160px; padding-top: 24px; }
+[data-theme="lms"] .ptitle { font-size: clamp(22px, 3vw, 28px); color: var(--navy); padding-bottom: 10px; border-bottom: var(--line); }
+[data-theme="lms"] .stitle { font-size: 18px; border-left: 4px solid var(--navy); color: var(--navy); }
+[data-theme="lms"] .card h3 { font-size: 17px; }
+[data-theme="lms"] .new, [data-theme="lms"] .pill, [data-theme="lms"] .tag, [data-theme="lms"] .chips li { border-radius: 4px; }
+[data-theme="lms"] .pill { border: 1px solid var(--edge); font-weight: 500; } [data-theme="lms"] .pill.ok { background: #e3f4ea; border-color: #b5dcc5; color: #14643a; } [data-theme="lms"] .pill.hot, [data-theme="lms"] .pill.req { border-color: var(--coral); }
+[data-theme="lms"] .tag { background: var(--navy); font-weight: 500; }
+[data-theme="lms"] .chips li { border: 1px solid var(--edge); }
+
+/* 按鈕：方角、實色主按鈕 */
+[data-theme="lms"] .btn { border: 1px solid #b9c2d0; border-radius: 6px; box-shadow: none; font-weight: 500; color: var(--navy); transition: background .12s; }
+[data-theme="lms"] .btn:hover:not(:disabled):not(.disabled) { transform: none; box-shadow: none; background: var(--cream); }
+[data-theme="lms"] .btn:active:not(:disabled) { transform: none; box-shadow: none; }
+[data-theme="lms"] .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 700; } [data-theme="lms"] .btn.primary:hover:not(:disabled):not(.disabled) { background: var(--navy); }
+[data-theme="lms"] .btn.ghost { border-style: solid; border-color: transparent; text-decoration: underline; }
+[data-theme="lms"] .btn.small { border-width: 1px; box-shadow: none; padding: 3px 10px; } [data-theme="lms"] .btn.on { background: var(--teal); border-color: var(--teal); color: #fff; }
+
+/* 角色說話：保留講師與助教，改成訊息框 */
+[data-theme="lms"] .say .char { width: 64px; filter: none; }
+[data-theme="lms"] .bubble { border-radius: 8px; box-shadow: none; background: #fff; } [data-theme="lms"] .bubble::before { display: none; }
+[data-theme="lms"] .bubble .who { font-weight: 700; } [data-theme="lms"] .say-arale .bubble, [data-theme="lms"] .talk-arale .bubble, [data-theme="lms"] .bubble.hello { background: #f1f8f9; }
+
+/* 首頁 */
+[data-theme="lms"] .hero { border: 0; border-radius: var(--r); box-shadow: var(--sh); background: linear-gradient(120deg, #0f3468, #1a56b0); color: #fff; padding: 26px 30px 0; }
+[data-theme="lms"] .hero h1 { text-shadow: none; font-size: clamp(24px, 3.6vw, 34px); color: #fff; }
+[data-theme="lms"] .hero .tag { background: rgba(255, 255, 255, .16); } [data-theme="lms"] .hero .duo .allan { height: 170px; } [data-theme="lms"] .hero .duo .arale { height: 138px; }
+[data-theme="lms"] .hero .bubble.hello { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .28); color: #fff; } [data-theme="lms"] .hero .bubble .who { color: #cfe0f7; }
+[data-theme="lms"] .hero .btn { border-color: rgba(255, 255, 255, .55); background: transparent; color: #fff; } [data-theme="lms"] .hero .btn:hover:not(:disabled):not(.disabled) { background: rgba(255, 255, 255, .14); }
+[data-theme="lms"] .hero .btn.primary { background: #fff; border-color: #fff; color: var(--navy); } [data-theme="lms"] .hero .btn.primary:hover:not(:disabled):not(.disabled) { background: #e6eefa; }
+[data-theme="lms"] .mission { border-top: 4px solid var(--c); } [data-theme="lms"] .mission.done { background: #f3faf6; } [data-theme="lms"] .m-head .emo { font-size: 28px; } [data-theme="lms"] .m-head h3 { font-size: 17px; } [data-theme="lms"] .m-head .count { font-size: 22px; color: var(--navy); }
+[data-theme="lms"] .mission li, [data-theme="lms"] .ses, [data-theme="lms"] .dq-item, [data-theme="lms"] .acc details, [data-theme="lms"] .card details, [data-theme="lms"] .docedit details.topic, [data-theme="lms"] .dialog-form .alt { border-style: solid; border-width: 0; border-color: #e6eaf0; }
+[data-theme="lms"] .mission li, [data-theme="lms"] .ses { border-bottom-width: 1px; } [data-theme="lms"] .dq-item, [data-theme="lms"] .card details, [data-theme="lms"] .docedit details.topic, [data-theme="lms"] .dialog-form .alt { border-top-width: 1px; }
+[data-theme="lms"] .mission li a { font-weight: 500; }
+[data-theme="lms"] .pol, [data-theme="lms"] .tb blockquote { border-left: 4px solid var(--navy); background: var(--cream); font-weight: 500; }
+[data-theme="lms"] .breakbar { border-style: solid; background: #fff; box-shadow: var(--sh); } [data-theme="lms"] .hrbox { background: #fff8e6; border-color: #ecd9a0; }
+[data-theme="lms"] .ses .when { border: 1px solid var(--edge); border-radius: 6px; } [data-theme="lms"] .ses.ok .when { background: #e3f4ea; } [data-theme="lms"] .ses .what a { font-weight: 700; }
+[data-theme="lms"] .guestbar, [data-theme="lms"] .showbar, [data-theme="lms"] .pubstate, [data-theme="lms"] .howto, [data-theme="lms"] .targets { border: 1px solid var(--edge); border-radius: 6px; } [data-theme="lms"] .guestbar { background: #fff8e6; border-color: #ecd9a0; } [data-theme="lms"] .showbar.on, [data-theme="lms"] .pubstate.ok { background: #eef8f2; }
+
+/* 舊版巷口首頁元件（保留相容） */
+[data-theme="lms"] .alley { border-radius: var(--r); box-shadow: var(--sh); }
+
+/* 政策與守則 */
+[data-theme="lms"] .board-wall { background: transparent; border: 0; box-shadow: none; padding: 0; }
+[data-theme="lms"] .note, [data-theme="lms"] .note.n1, [data-theme="lms"] .note.n2 { transform: none; background: #fff; border-radius: var(--r); box-shadow: var(--sh); padding: 16px 18px; } [data-theme="lms"] .note::before { display: none; } [data-theme="lms"] .note h2 { color: var(--navy); }
+[data-theme="lms"] .acc details, [data-theme="lms"] .rowlink { border: var(--line); border-radius: 6px; } [data-theme="lms"] .acc summary, [data-theme="lms"] details.card > summary { font-weight: 700; }
+
+/* 課程 */
+[data-theme="lms"] .ccard:hover, [data-theme="lms"] .tile:hover, [data-theme="lms"] .stall:hover { transform: none; box-shadow: 0 4px 12px rgba(16, 24, 40, .12); border-color: #b9c2d0; }
+[data-theme="lms"] .ccard { border-top: 4px solid var(--c); } [data-theme="lms"] .ccard .emo { font-size: 28px; } [data-theme="lms"] .ccard b { font-size: 16px; color: var(--navy); } [data-theme="lms"] .ccard .st { font-weight: 500; }
+[data-theme="lms"] .bar, [data-theme="lms"] .meter { border: 0; background: #e3e8ef; height: 8px; } [data-theme="lms"] .bar i { background: var(--blue); }
+[data-theme="lms"] .stall, [data-theme="lms"] .stall:nth-child(2n) { background: #fff; } [data-theme="lms"] .stall .emo { font-size: 36px; }
+[data-theme="lms"] .chero { border-radius: var(--r); box-shadow: var(--sh); background: #fff; border-left: 6px solid var(--c); } [data-theme="lms"] .chero > .emo { font-size: 52px; } [data-theme="lms"] .chero h1 { font-size: clamp(22px, 3vw, 28px); color: var(--navy); } [data-theme="lms"] .chero .sub { font-weight: 500; }
+[data-theme="lms"] .steps-row > span { border-radius: 6px; font-weight: 700; } [data-theme="lms"] .steps-row .on { background: #e3f4ea; border-color: #b5dcc5; }
+[data-theme="lms"] .units a { border-radius: 6px; } [data-theme="lms"] .units .seen a { background: #f3faf6; } [data-theme="lms"] .share-url, [data-theme="lms"] .notice-text { border-radius: 6px; }
+
+/* 表格 */
+[data-theme="lms"] .tbl th, [data-theme="lms"] .tbl td { border: 1px solid var(--edge); padding: 6px 10px; } [data-theme="lms"] .tbl th { background: #eaf0f7; color: var(--navy); }
+
+/* 播放器：簡報式畫面 */
+[data-theme="lms"] .dots i { border: 0; background: #cfd6e0; height: 6px; } [data-theme="lms"] .dots i.past { background: var(--teal); } [data-theme="lms"] .dots i.cur { background: var(--blue); }
+[data-theme="lms"] .stage { border-radius: var(--r); box-shadow: var(--sh); background: linear-gradient(#f7f9fc, #e9eef5); } [data-theme="lms"] .stage::before { display: none; }
+[data-theme="lms"] .stage.bg-server, [data-theme="lms"] .stage.bg-night, [data-theme="lms"] .stage.bg-darkweb { background: linear-gradient(#22324b, #162235); } [data-theme="lms"] .stage.bg-alert { background: linear-gradient(#fdf1ef, #f6dcd7); }
+[data-theme="lms"] .scene-title b { transform: none; border: 0; border-radius: 4px; background: var(--navy); color: #fff; padding: 3px 14px; } [data-theme="lms"] .scene-title small { border: 1px solid var(--edge); border-radius: 4px; font-weight: 500; }
+[data-theme="lms"] .board { background: #10305c; border: 0; border-top: 5px solid var(--yellow); outline: 0; border-radius: 6px; box-shadow: 0 6px 18px rgba(16, 24, 40, .18); padding: 20px 26px; }
+[data-theme="lms"] .board.bk-mail, [data-theme="lms"] .board.bk-chat, [data-theme="lms"] .board.bk-tenant, [data-theme="lms"] .board.bk-table { background: #fff; border: var(--line); border-top: 5px solid var(--navy); }
+[data-theme="lms"] .flags { border: 1px solid #e7b1ab; border-radius: 6px; } [data-theme="lms"] .points { border: 1px solid #b5dcc5; border-radius: 6px; background: #f3faf6; }
+[data-theme="lms"] .talk .char { filter: none; } [data-theme="lms"] .talk .bubble { box-shadow: var(--sh); } [data-theme="lms"] .talk .bubble p { font-weight: 500; }
+[data-theme="lms"] .stage.talking .talk .char { animation: none; }
+[data-theme="lms"] .sortcard, [data-theme="lms"] .swipecard { font-weight: 700; background: var(--cream); }
+[data-theme="lms"] .opt { border-radius: 6px; font-weight: 500; } [data-theme="lms"] .opt.sel { background: #dbe8fb; border-color: var(--blue); }
+[data-theme="lms"] .opt.right { background: #e3f4ea; border-color: #7fc49d; } [data-theme="lms"] .opt.wrong { background: #fde8e5; border-color: #e7a39b; }
+
+/* 測驗、證書、簽名 */
+[data-theme="lms"] .qitem legend { font-weight: 700; } [data-theme="lms"] .ropt { border-radius: 6px; } [data-theme="lms"] .review { border-radius: 6px; }
+[data-theme="lms"] .cert { background: var(--navy); border: 0; border-radius: 4px; box-shadow: var(--sh); padding: 8px; } [data-theme="lms"] .cert-in { border: 2px solid #c9a44a; } [data-theme="lms"] .cert h1 { color: var(--navy); } [data-theme="lms"] .cert .nm { border-bottom: 2px solid var(--ink); }
+[data-theme="lms"] .sig { border: 2px dashed #9aa5b5; border-radius: 6px; } [data-theme="lms"] .sigimg { border: 1px solid var(--edge); border-radius: 4px; }
+
+/* 對話框、表單、通知 */
+[data-theme="lms"] .dlg { border: 0; border-radius: 10px; box-shadow: 0 18px 48px rgba(16, 24, 40, .28); background: #fff; } [data-theme="lms"] .dlg::backdrop { background: rgba(16, 24, 40, .5); } [data-theme="lms"] .dialog-head img { width: 56px; }
+[data-theme="lms"] .field input, [data-theme="lms"] .dialog-form input, [data-theme="lms"] .code, [data-theme="lms"] .picklist { border-color: #b9c2d0; border-radius: 6px; }
+[data-theme="lms"] .toast-item { border-radius: 6px; font-weight: 500; } [data-theme="lms"] .bigdate { background: var(--cream); border: 1px solid var(--edge); border-radius: 6px; }
+
+/* 學習護照、小遊戲 */
+[data-theme="lms"] .stats span { border: 1px solid var(--edge); border-radius: 6px; } [data-theme="lms"] .stats b { color: var(--navy); }
+[data-theme="lms"] .badge { border-radius: 6px; border-width: 1px; } [data-theme="lms"] .badge.got { border: 1px solid var(--edge); }
+[data-theme="lms"] .mem { border-radius: 6px; box-shadow: none; } [data-theme="lms"] .mailbox { border-radius: var(--r); }
+
+/* 管理區 */
+[data-theme="lms"] .tabs { gap: 0; border-bottom: var(--line); } [data-theme="lms"] .tab { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; color: var(--muted); font-weight: 500; margin-bottom: -1px; }
+[data-theme="lms"] .tab:hover { background: var(--cream); } [data-theme="lms"] .tab.on { background: transparent; color: var(--navy); font-weight: 700; border-bottom-color: var(--navy); }
+[data-theme="lms"] .sheet { border-radius: 4px; } [data-theme="lms"] .qrbox { border-radius: var(--r); } [data-theme="lms"] .code-big b { background: var(--cream); border-radius: 6px; }
+[data-theme="lms"] .kpi { background: #fff; border-radius: var(--r); border-left: 4px solid var(--navy); } [data-theme="lms"] .kpi b { color: var(--navy); font-size: 28px; }
+[data-theme="lms"] .printbar { background: var(--cream); }
+
+@media (max-width: 760px) {
+  [data-theme="lms"] #top { padding: 6px 10px 0; } [data-theme="lms"] .nav { overflow-x: auto; } [data-theme="lms"] .nav a { flex: none; font-size: 14px; padding: 6px 10px; } [data-theme="lms"] .nav a span { display: inline; }
+  [data-theme="lms"] .hero { padding: 18px 18px 0; } [data-theme="lms"] .hero .duo .allan { height: 110px; } [data-theme="lms"] .hero .duo .arale { height: 90px; } [data-theme="lms"] .board { padding: 14px 16px; }
+}
+@media print { [data-theme="lms"] body { background: #fff; } [data-theme="lms"] .sheet, [data-theme="lms"] .cert, [data-theme="lms"] .card { box-shadow: none; } }

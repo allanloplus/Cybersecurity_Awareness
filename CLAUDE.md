@@ -18,7 +18,7 @@
 
 ## 結構
 
-- `index.html`、`assets/js/*.js`、`assets/css/app.css`：平台本體。`core.js` 核心、`home.js` 首頁（我的訓練任務）、下課十分鐘、政策與守則、`course.js` 課程播放器／測驗／簽到／保密切結書、`games.js` 小遊戲、`admin.js` 管理區（年度計畫、場次簽到、訓練紀錄、訓練統計、政策與守則、企業與課程）。
+- `index.html`、`assets/js/*.js`、`assets/css/app.css`（漫畫版，預設）、`assets/css/theme-lms.css`（正式版）：平台本體。`core.js` 核心、`home.js` 首頁（我的訓練任務）、下課十分鐘、政策與守則、`course.js` 課程播放器／測驗／簽到／保密切結書、`games.js` 小遊戲、`admin.js` 管理區（年度計畫、場次簽到、訓練紀錄、訓練統計、政策與守則、企業與課程）。
 - `assets/js/proof.js`：簽署證明 PDF。需要「閱讀並簽署」的紀錄（`ack` 守則簽收、`nda` 保密切結書）都能下載 PDF 證明（政策與守則頁、保密切結書頁、我的紀錄、管理區訓練紀錄）。**新增需要閱讀簽署的紀錄類別時，在 `proof.js` 的 `KIND` 與 `docOf` 補上，讓它也能產生 PDF。**
 - `courses/<年度>/<代號>/course.js`：教材，格式見 `docs/COURSE_FORMAT.md`。`voice/` 與 `courses/registry.js` 是工具產生的，不要手改。
   每門課有獨立的分享網址 `courses/<年度>/<代號>/?t=<企業>`（同資料夾的 `index.html`，由 `node tools/publish.mjs` 產生，會轉到課程介紹頁）；課程卡片、課程介紹頁與管理區（年度計畫的每個場次、已上架課程）都有「📣 課程簡介／通知」按鈕：`App.courseNotice` 用教材的簡介、對象、目標、單元加上場次與課程連結，組成一段可複製或用電子郵件寄出的上課通知，**主要用途是讓承辦人通知要上課的同仁**；同一視窗也能只拿網址與 QR Code。
@@ -58,6 +58,13 @@
 - 新進人員課程**不排場次、不設課程日期**：年度計畫的 `sessions` 不放新進人員課程（放了也會被 `App.sessions` 濾掉）。
 - 新人自己登記「上課日期」（課程介紹頁，完訓前可修改），日期會寫進簽到與完訓紀錄的 `date`。
 - 完訓後產生「完訓證明 PDF」（`proof.js` 的 `completeBlob`），內含守則簽收與保密切結書狀態；畫面與 PDF 都要提醒新人**把證明交給人資（HR）**。
+
+## 兩種版面風格（Allan 指定，2026/12/10）
+
+- 同一套內容與功能，兩種外觀：**漫畫版**（`comic`，貼紙漫畫風，預設）與**正式版**（`lms`，企業 LMS 風格）。使用者用頁首右側或頁尾的切換鈕自己選，選擇記在這台裝置（`localStorage` 的 `sa:theme`，各企業共用，登出不清除）。
+- 套用順序：網址 `?theme=lms`／`?theme=comic` → 使用者上次的選擇 → 企業設定 `tenant.js` 的 `theme: 'lms'`（選用，該企業的預設）→ 漫畫版。程式在 `core.js` 的 `App.initTheme`／`App.setTheme`，`index.html` 開頭有一小段先套用以免閃爍。
+- 正式版的樣式全部在 `assets/css/theme-lms.css`，每條規則都以 `[data-theme="lms"]` 開頭，只覆寫外觀，**不改 HTML 結構與文字**。在 `app.css` 新增元件時，檢查正式版看起來是否一致（粗框、硬陰影、圓角膠囊、旋轉要在 `theme-lms.css` 補上對應的覆寫）。
+- 發布前檢查兩種風格都要走過（測試可用 `?theme=lms`）。
 
 ## 必須遵守
 
