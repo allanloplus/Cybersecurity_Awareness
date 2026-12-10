@@ -249,11 +249,93 @@
         h('p', { class: 'hint' }, '新增課程：在 Claude Code 輸入 /course-topics 取得當年度熱門主題建議，確認後輸入 /course-build 產生教材、題庫與語音並自動上架。')));
   }
 
+  /* 訓練統計：依年度彙整各類課程的參訓、測驗與完訓情形 */
+  let statYear = null;
+  function statTab() {
+    const recs = allRecords().filter((r) => r.empId), hasBackend = !!App.backendUrl();
+    const years = [...new Set(App.courses().map((c) => String(c.year)))].sort();
+    if (!statYear || !years.includes(statYear)) statYear = years.includes(String(App.now().getFullYear())) ? String(App.now().getFullYear()) : years.find((y) => +y > App.now().getFullYear()) || years[years.length - 1];
+    const courses = App.courses().filter((c) => String(c.year) === statYear), ids = new Set(courses.map((c) => c.id));
+    const plan = plans()[statYear], tg = (plan && plan.targets) || {};
+    const pct = (n, d) => (d ? Math.round((n / d) * 100) : null);
+    const rate = (n, d) => { const v = pct(n, d); return v === null ? h('span', { class: 'muted' }, '—') : h('span', { class: 'ratebar' }, h('span', { class: 'bar' }, h('i', { style: { width: Math.min(v, 100) + '%' } })), h('b', {}, v + '%')); };
+    /* 每門課、每位學員：是否簽到、最高分、次數、是否及格 */
+    const per = new Map();   /* courseId -> Map(empId -> {...}) */
+    const people = new Map();
+    recs.forEach((r) => {
+      if (!ids.has(r.courseId)) return;
+      people.set(r.empId, { name: r.name, dept: r.dept || '（未填部門）' });
+      const m = per.get(r.courseId) || new Map(); per.set(r.courseId, m);
+      const x = m.get(r.empId) || { checkin: false, onsite: false, score: null, tries: 0, pass: false };
+      if (r.type === 'checkin') { x.checkin = true; if (!/^線上/.test(r.mode || '')) x.onsite = true; }
+      if (r.type === 'quiz') { x.tries += 1; if (x.score === null || +r.score > x.score) x.score = +r.score; if (r.pass) x.pass = true; }
+      m.set(r.empId, x);
+    });
+    const row = (c) => { const v = [...(per.get(c.id) || new Map()).values()], tested = v.filter((x) => x.tries), passed = v.filter((x) => x.pass), done = v.filter((x) => x.pass && x.checkin);
+      return { c, joined: v.length, onsite: v.filter((x) => x.onsite).length, online: v.filter((x) => x.checkin && !x.onsite).length, tested: tested.length, passed: passed.length, done: done.length,
+        avg: tested.length ? Math.round(tested.reduce((s, x) => s + x.score, 0) / tested.length) : null, tries: tested.length ? (tested.reduce((s, x) => s + x.tries, 0) / tested.length).toFixed(1) : null }; };
+    const rows = courses.map(row);
+    const doneSet = (type) => { const cnt = new Map(); courses.filter((c) => c.type === type).forEach((c) => (per.get(c.id) || new Map()).forEach((x, id) => { if (x.pass && x.checkin) cnt.set(id, (cnt.get(id) || 0) + 1); })); return cnt; };
+    const dA = doneSet('annual'), dP = doneSet('pro'), dN = doneSet('onboarding');
+    const pro4 = [...dP.values()].filter((n) => n >= 4).length;
+    const uniq = (type) => new Set(recs.filter((r) => r.type === type).map((r) => r.empId)).size;
+    const target = (k, label) => h('label', {}, label + ' ', h('input', { type: 'number', min: 0, max: 99999, value: tg[k] || '', placeholder: '人數', style: { width: '6em' }, disabled: !plan,
+      onchange: (e) => { plan.targets = Object.assign({}, plan.targets, { [k]: Math.max(0, parseInt(e.target.value, 10) || 0) }); savePlan(statYear, plan); App.render(); } }));
+    const kpi = (emo, label, n, sub, d) => h('div', { class: 'kpi' }, h('span', { class: 'emo' }, emo), h('b', {}, n), h('span', {}, label), sub ? h('small', {}, sub) : null, d ? rate(n, d) : null);
+    /* 部門別 */
+    const depts = new Map();
+    people.forEach((p, id) => { const d = depts.get(p.dept) || { n: 0, annual: 0, pro: 0, done: 0 }; d.n += 1; if (dA.has(id)) d.annual += 1; if (dP.has(id)) d.pro += 1; d.done += (dA.get(id) || 0) + (dP.get(id) || 0) + (dN.get(id) || 0); depts.set(p.dept, d); });
+    /* 場次出席 */
+    const ses = App.sessions(statYear, true).filter((s) => s.courseId || s.libId).map((s) => { const l = recs.filter((r) => r.type === 'checkin' && r.sessionId === s.id); const ids2 = (f) => new Set(l.filter(f).map((r) => r.empId)).size;
+      return { s, onsite: ids2((r) => !/^線上/.test(r.mode || '')), online: ids2((r) => /^線上/.test(r.mode || '')) }; });
+    /* 最常答錯的題目（測驗紀錄只留題目前 24 個字） */
+    const wrongTop = (c) => { const cnt = new Map(); let n = 0; recs.filter((r) => r.type === 'quiz' && r.courseId === c.id).forEach((r) => { n += 1; String(r.wrong || '').split('；').filter(Boolean).forEach((q) => cnt.set(q, (cnt.get(q) || 0) + 1)); });
+      return { n, top: [...cnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5) }; };
+    const th = (list) => h('thead', {}, h('tr', {}, list.map((x) => h('th', {}, x))));
+    const num = (v) => (v === null || v === undefined ? '—' : v);
+    const csv = () => { const L = [['課程代號', '課程', '類別', '參訓人數', '實體簽到', '線上', '受測人數', '及格人數', '及格率%', '平均最高分', '平均作答次數', '完訓人數']].concat(rows.map((r) => [r.c.id, r.c.title, App.TYPE[r.c.type].name, r.joined, r.onsite, r.online, r.tested, r.passed, num(pct(r.passed, r.tested)), num(r.avg), num(r.tries), r.done]));
+      const txt = '﻿' + L.map((a) => a.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+      const a = h('a', { href: URL.createObjectURL(new Blob([txt], { type: 'text/csv' })), download: App.tenantId + '_' + statYear + '_訓練統計_' + App.ymd() + '.csv' }); document.body.append(a); a.click(); a.remove(); };
+    return h('div', {},
+      h('div', { class: 'noprint toolbar' }, h('label', {}, '年度 ', h('select', { onchange: (e) => { statYear = e.target.value; App.render(); } }, years.map((y) => h('option', { value: y, selected: y === statYear }, y)))),
+        hasBackend ? h('button', { class: 'btn small primary', onclick: loadRemote }, remote ? '↻ 重新載入後端紀錄' : '載入全公司紀錄（後端）') : h('span', { class: 'pill' }, '未設定紀錄後端：只統計這台裝置的紀錄'),
+        h('button', { class: 'btn small', onclick: csv }, '匯出統計（CSV）'), h('button', { class: 'btn small', onclick: () => App.print() }, '🖨️ 列印統計表')),
+      hasBackend && !remote ? h('p', { class: 'noprint pubstate wait' }, '⚠️ 目前只統計這台裝置的紀錄。請按「載入全公司紀錄（後端）」並輸入管理金鑰，才是全公司的數字。') : null,
+      h('div', { class: 'sheet' },
+        h('h2', {}, App.tenant.name), h('h3', {}, statYear + ' 年度資安教育訓練統計'),
+        h('p', { class: 'muted', style: { textAlign: 'center' } }, '統計時間 ' + App.fmtTime(Date.now()) + '｜資料來源：' + (remote ? '紀錄後端（全公司 ' + remote.length + ' 筆紀錄）' : '這台裝置的紀錄')),
+        h('p', { class: 'targets noprint' }, h('b', {}, '應訓人數：'), target('annual', '全體員工'), target('pro', '資訊與資安人員'), target('onboarding', '本年度新進人員'),
+          plan ? h('small', { class: 'muted' }, '填了才會算完成率；數字存在這個年度的計畫裡。') : h('small', { class: 'muted' }, '這個年度還沒有年度計畫，請先到「年度計畫」新增。')),
+        h('div', { class: 'kpis' },
+          kpi('👥', '參訓人數', people.size, '有簽到或測驗紀錄的人'),
+          kpi('📣', '年度宣導完訓', dA.size, tg.annual ? '應訓 ' + tg.annual + ' 人' : '人', tg.annual),
+          kpi('🛡️', '完成 4 門專業課程', pro4, tg.pro ? '應訓 ' + tg.pro + ' 人' : '人（至少完成 1 門：' + dP.size + ' 人）', tg.pro),
+          kpi('🎒', '新進人員完訓', dN.size, tg.onboarding ? '應訓 ' + tg.onboarding + ' 人' : '人', tg.onboarding)),
+        h('h4', {}, '一、各課程統計'),
+        h('table', { class: 'tbl stat' }, th(['課程', '類別', '參訓', '實體簽到', '線上', '受測', '及格', '及格率', '平均最高分', '平均作答次數', '完訓', '完訓率']),
+          h('tbody', {}, rows.map((r) => { const d = tg[r.c.type]; return h('tr', {}, h('td', {}, r.c.emoji + ' ' + r.c.title), h('td', {}, App.TYPE[r.c.type].name), h('td', {}, r.joined), h('td', {}, r.onsite), h('td', {}, r.online), h('td', {}, r.tested), h('td', {}, r.passed),
+            h('td', {}, rate(r.passed, r.tested)), h('td', {}, num(r.avg)), h('td', {}, num(r.tries)), h('td', {}, r.done), h('td', {}, rate(r.done, d))); }))),
+        h('p', { class: 'hint' }, '參訓：有簽到或測驗紀錄的人數。及格率＝及格人數÷受測人數。完訓：有簽到（或線上上課）紀錄且測驗及格。完訓率＝完訓人數÷該類課程的應訓人數。同一人多次作答只算一人，分數取最高分。'),
+        h('h4', {}, '二、新進人員簽署情形'),
+        h('table', { class: 'tbl stat' }, th(['新進人員課程完訓', '員工資安守則簽收', '保密切結書簽署']), h('tbody', {}, h('tr', {}, h('td', {}, dN.size + ' 人'), h('td', {}, uniq('ack') + ' 人'), h('td', {}, uniq('nda') + ' 人')))),
+        h('p', { class: 'hint' }, '守則簽收與保密切結書為累計人數，不分年度。'),
+        h('h4', {}, '三、場次出席'),
+        ses.length ? h('table', { class: 'tbl stat' }, th(['日期', '課程', '方式', '實體簽到', '線上報到']), h('tbody', {}, ses.map((x) => h('tr', {}, h('td', {}, x.s.date), h('td', {}, itemTitle(x.s)), h('td', {}, x.s.mode), h('td', {}, x.onsite), h('td', {}, x.online))))) : h('p', { class: 'muted' }, '這個年度沒有排定場次。'),
+        h('h4', {}, '四、部門別'),
+        depts.size ? h('table', { class: 'tbl stat' }, th(['部門', '參訓人數', '年度宣導完訓', '完成專業課程（至少 1 門）', '完訓課程數合計']),
+          h('tbody', {}, [...depts.entries()].sort((a, b) => a[0].localeCompare(b[0], 'zh-Hant')).map(([d, v]) => h('tr', {}, h('td', {}, d), h('td', {}, v.n), h('td', {}, v.annual), h('td', {}, v.pro), h('td', {}, v.done))))) : h('p', { class: 'muted' }, '尚無紀錄。'),
+        h('p', { class: 'hint' }, '部門是學員自己填的，寫法不一致時會分成不同列。'),
+        h('h4', {}, '五、最常答錯的題目'),
+        courses.map((c) => { const w = wrongTop(c); return w.top.length ? h('div', {}, h('p', {}, h('b', {}, c.emoji + ' ' + c.title), h('small', { class: 'muted' }, '　共 ' + w.n + ' 次作答')),
+          h('ol', { class: 'wrongs' }, w.top.map(([q, n]) => h('li', {}, q + '…', h('small', { class: 'muted' }, '　答錯 ' + n + ' 次（' + pct(n, w.n) + '%）'))))) : null; }),
+        rows.some((r) => r.tested) ? h('p', { class: 'hint' }, '每次測驗隨機抽題，所以每題被抽到的次數不同；比例以該課程的作答次數為分母，僅供調整教材與宣導重點參考。') : h('p', { class: 'muted' }, '尚無測驗紀錄。')));
+  }
+
   App.route(/^admin$/, () => {
     if (!unlocked()) return gate();
-    const TABS = [['plan', '📅 年度計畫'], ['qr', '✍️ 場次簽到'], ['rec', '📊 訓練紀錄'], ['set', '⚙️ 企業與課程']];
+    const TABS = [['plan', '📅 年度計畫'], ['qr', '✍️ 場次簽到'], ['rec', '📋 訓練紀錄'], ['stat', '📊 訓練統計'], ['set', '⚙️ 企業與課程']];
     return h('div', { class: 'page admin' }, h('h1', { class: 'ptitle noprint' }, '⚙️ 訓練管理', h('small', {}, App.tenant.short + '｜訓練管理')),
       h('div', { class: 'tabs noprint' }, TABS.map(([k, n]) => h('button', { class: 'tab' + (tab === k ? ' on' : ''), onclick: () => { tab = k; App.render(); } }, n))),
-      { plan: planTab, qr: qrTab, rec: recTab, set: setTab }[tab]());
+      { plan: planTab, qr: qrTab, rec: recTab, stat: statTab, set: setTab }[tab]());
   });
 })();

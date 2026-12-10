@@ -18,7 +18,7 @@
 
 ## 結構
 
-- `index.html`、`assets/js/*.js`、`assets/css/app.css`：平台本體。`core.js` 核心、`home.js` 首頁（我的訓練任務）、下課十分鐘、政策與守則、`course.js` 課程播放器／測驗／簽到／保密切結書、`games.js` 小遊戲、`admin.js` 管理區。
+- `index.html`、`assets/js/*.js`、`assets/css/app.css`：平台本體。`core.js` 核心、`home.js` 首頁（我的訓練任務）、下課十分鐘、政策與守則、`course.js` 課程播放器／測驗／簽到／保密切結書、`games.js` 小遊戲、`admin.js` 管理區（年度計畫、場次簽到、訓練紀錄、訓練統計、企業與課程）。
 - `assets/js/proof.js`：簽署證明 PDF。需要「閱讀並簽署」的紀錄（`ack` 守則簽收、`nda` 保密切結書）都能下載 PDF 證明（政策與守則頁、保密切結書頁、我的紀錄、管理區訓練紀錄）。**新增需要閱讀簽署的紀錄類別時，在 `proof.js` 的 `KIND` 與 `docOf` 補上，讓它也能產生 PDF。**
 - `courses/<年度>/<代號>/course.js`：教材，格式見 `docs/COURSE_FORMAT.md`。`voice/` 與 `courses/registry.js` 是工具產生的，不要手改。
   每門課有獨立的分享網址 `courses/<年度>/<代號>/?t=<企業>`（同資料夾的 `index.html`，由 `node tools/publish.mjs` 產生，會轉到課程介紹頁）；課程卡片、課程介紹頁與管理區（年度計畫的每個場次、已上架課程）都有「📣 課程簡介／通知」按鈕：`App.courseNotice` 用教材的簡介、對象、目標、單元加上場次與課程連結，組成一段可複製或用電子郵件寄出的上課通知，**主要用途是讓承辦人通知要上課的同仁**；同一視窗也能只拿網址與 QR Code。
@@ -61,5 +61,5 @@
 ## 發布前檢查
 
 - `node tools/publish.mjs`（內含格式檢查）與 `node --check assets/js/*.js`。
-- 起本機伺服器（`python3 -m http.server`），用 headless Chromium 在桌機與手機寬度走過：首頁、年度計畫、課程介紹、播放一個單元到底（含隨堂小考與互動）、課後測驗、管理區四個分頁；不能有 console 錯誤或水平捲動。
+- 起本機伺服器（`python3 -m http.server`），用 headless Chromium 在桌機與手機寬度走過：首頁、年度計畫、課程介紹、播放一個單元到底（含隨堂小考與互動）、課後測驗、管理區五個分頁；不能有 console 錯誤或水平捲動。
 - 測試可用 `?today=2027-03-17` 指定日期、`?t=seaside` 切換第二家示範企業。
