@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const App = (window.App = {});
-  const VER = '20261210';
+  const VER = '20261210b';
 
   /* ---------- DOM ---------- */
   App.h = function h(tag, attrs, ...kids) {
@@ -83,6 +83,7 @@
     const base = 'tenants/' + App.tenantId + '/';
     await App.loadScript(base + 'tenant.js');
     await App.loadScript(base + 'policy.js').catch(() => {});
+    await App.loadScript(base + 'voice/voice.js').catch(() => {});   /* 政策朗讀的語音；沒有時改用瀏覽器語音 */
     App.tenant = (window.TENANTS || {})[App.tenantId];
     if (!App.tenant) throw new Error('找不到企業設定 ' + App.tenantId);
     const over = App.store.get('planOverride');   /* 管理者在本機調整過的年度計畫 */
