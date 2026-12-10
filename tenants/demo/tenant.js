@@ -26,7 +26,7 @@ window.TENANTS["demo"] = Object.assign(window.TENANTS["demo"] || {}, {
     note: '以上為重點摘要，實際權利義務以您簽署的保密切結書正本為準。'
   },
   /* 紀錄後端（Google 試算表）：依 backend/README.md 部署後把網址貼在這裡；留空則紀錄只存在學員自己的瀏覽器 */
-  backend: { url: '' },
+  backend: { url: 'https://script.google.com/macros/s/AKfycbwO0tUCUTdpv-BirreUYi6Hrfs9jdcSJsMLJVtv9vSAuX6YoL8iNJShsvwyukBczuQ1Ug/exec' },
   /* 管理區進入碼：只是避免誤入，不是安全機制 */
   adminPin: '2027',
   /* 年度訓練計畫與場次：可在平台「訓練管理」編輯後匯出貼回這裡 */
