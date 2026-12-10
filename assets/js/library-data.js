@@ -7,7 +7,7 @@
   const flow = (no, name, d) => ({ id: 'A' + no, e: '🧭', t: 'A' + no + '「' + name + '」流程', d, u: G + 'ISO27001_A' + no + '/', hours: 1 });
   App.LIBRARY = [
     { cat: 'awareness', name: '資安宣導', emo: '📣', items: [
-      { id: 'PROMO', e: '🙋', t: '資安從我做起｜年度資安宣導動畫課程', d: '給全體員工的年度資安宣導動畫', u: G + 'Cybersecurity_Promotion/', hours: 1 },
+      { id: 'PROMO', e: '🙋', t: '資安從我做起｜年度資安宣導動畫課程', d: '給全體員工的年度資安宣導動畫', u: G + 'Cybersecurity_Promotion/course/', hours: 0.5 },
       { id: 'THINK', e: '🗞️', t: "Allan's ISMS 智庫", d: '每月更新的資安宣導月刊、法規庫與情資雷達', u: G + 'ISMS_think-tank/' },
       { id: 'CSMA-B', e: '🚨', t: '資通安全管理法：資安事件通報應變', d: 'B 級機關的事件通報應變教育訓練', u: G + 'ISMS_CSMA_B/', hours: 1 }
     ] },
@@ -32,7 +32,7 @@
     ] },
     { cat: 'quiz', name: '測驗', emo: '📝', items: [
       { id: 'QUIZ-ISMS', e: '📝', t: 'ISMS 課程課後測驗', d: 'ISMS 專業課程課後測驗與結業證書', u: G + 'ISMS_QUIZ/' },
-      { id: 'QUIZ-LA', e: '🕵️', t: 'ISMS Auditor 知識測驗', d: 'ISO/IEC 27001 知識能力自我挑戰', u: G + 'ISO27001LA/' },
+      { id: 'QUIZ-LA', e: '🕵️', t: 'ISMS Auditor 知識測驗', d: 'ISO/IEC 27001 知識能力自我挑戰', u: G + 'ISO27001LA/docs/' },
       { id: 'QUIZ-IT', e: '💡', t: "Allan's IT 知識測驗", d: '110 題中英雙語題庫，含環島闖關與夜市搶答', u: G + 'IS_Quiz/' }
     ] },
     { cat: 'game', name: '遊戲', emo: '🎲', items: [
