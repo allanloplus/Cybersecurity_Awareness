@@ -25,7 +25,7 @@
 - `tenants/<企業>/tenant.js`（手動維護的設定）與 `policy.js`（由 Word 檔產生的政策與守則）。網址 `?t=<企業代號>` 切換。
 - `assets/js/library-data.js`：課程資料庫，收錄 Allan 其他 repo 的課程、測驗與遊戲（以連結方式）。Allan 有新的課程網站時加在這裡。
 - `assets/js/daily-data.js`：每日小叮嚀、今日一題、小遊戲題庫（依日期輪流）。
-- `backend/`：選用的紀錄後端（Google Apps Script）。除了訓練紀錄，也保存管理區編輯的年度計畫：年度計畫 = 設定檔 ← 後端（`plansRemote` 快取）← 本機未發布的修改（`planOverride`），見 `core.js` 的 `App.applyPlans`。後端要由企業用自己的 Google 帳號部署，Claude 無法代為部署；改了 `Code.gs` 要提醒 Allan 重新部署新版本。
+- `backend/`：選用的紀錄後端（Google Apps Script）。除了訓練紀錄，也保存管理區編輯的年度計畫：年度計畫 = 設定檔 ← 後端（`plansRemote` 快取）← 本機未發布的修改（`planOverride`），見 `core.js` 的 `App.applyPlans`。員工名冊（比對未完訓名單）含個資，只存在承辦人的瀏覽器與後端 `roster` 工作表（讀寫都要金鑰），**不可寫進 repo 的任何檔案**。後端要由企業用自己的 Google 帳號部署，Claude 無法代為部署；改了 `Code.gs` 要提醒 Allan 重新部署新版本。
 
 ## 年度計畫的顯示（Allan 指定，2026/12/10）
 

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const App = (window.App = {});
-  const VER = '20261210o';
+  const VER = '20261210p';
 
   /* ---------- DOM ---------- */
   App.h = function h(tag, attrs, ...kids) {
