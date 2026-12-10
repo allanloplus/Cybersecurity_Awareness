@@ -52,7 +52,10 @@
 
   function planTab() {
     const ys = Object.keys(plans()).sort();
-    if (!year || !plans()[year]) year = ys[ys.length - 1] || String(App.now().getFullYear() + 1);
+    if (!year || !plans()[year]) {   /* 預設顯示接下來有場次的年度；沒有的話顯示最後一個排了場次的年度 */
+      const up = App.sessions().find((s) => s.date >= App.ymd()), has = ys.filter((y) => (plans()[y].sessions || []).length);
+      year = (up && String(up.year)) || has[has.length - 1] || ys[ys.length - 1] || String(App.now().getFullYear() + 1);
+    }
     const p = plans()[year] || { title: year + ' 年度資訊安全訓練計畫', preparedBy: '', approverRole: '主管', approvedBy: '', approvedDate: '', goals: [], sessions: [] };
     const edit = (s, k, ph, w) => h('input', { value: s[k] || '', placeholder: ph, style: { width: w || '100%' }, onchange: (e) => { s[k] = e.target.value.trim(); savePlan(year, p); } });
     const opts = [h('optgroup', { label: '平台課程' }, App.courses().filter((c) => c.type !== 'onboarding').map((c) => h('option', { value: 'c:' + c.id }, c.id + ' ' + c.title))),

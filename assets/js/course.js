@@ -223,7 +223,7 @@
       const up = ses.filter((s) => s.date >= today), past = ses.filter((s) => s.date < today);
       return h('section', {}, h('h1', { class: 'ptitle' }, '📅 ' + (p.title || y + ' 年度訓練計畫'), h('small', {}, p.approvedBy ? '已核准：' + p.approvedBy + ' ' + p.approvedDate : '待主管核准')),
         (p.goals || []).length ? h('div', { class: 'card' }, h('h3', {}, '🎯 訓練目標'), h('ol', {}, p.goals.map((g) => h('li', {}, g)))) : null,
-        h('div', { class: 'card' }, h('h3', {}, '🗓️ 課程場次與簽到'), up.length ? h('ul', { class: 'seslist' }, up.map(sesRow)) : h('p', { class: 'muted' }, '今年度的場次都已結束。'),
+        h('div', { class: 'card' }, h('h3', {}, '🗓️ 課程場次與簽到'), up.length ? h('ul', { class: 'seslist' }, up.map(sesRow)) : h('p', { class: 'muted' }, ses.length ? '這個年度的場次都已結束。' : '這個年度尚未排定場次。'),
           past.length ? h('details', {}, h('summary', {}, '已過的場次（' + past.length + '）'), h('ul', { class: 'seslist' }, past.map(sesRow))) : null,
           h('p', { class: 'hint' }, '實體課：掃描講師螢幕上的 QR Code，或按「簽到」輸入簽到碼。無法出席者請於期限內完成線上課程與課後測驗。'))); }));
   });

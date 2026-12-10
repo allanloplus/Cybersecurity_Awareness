@@ -31,6 +31,16 @@ window.TENANTS["demo"] = Object.assign(window.TENANTS["demo"] || {}, {
   adminPin: '2027',
   /* 年度訓練計畫與場次：可在平台「訓練管理」編輯後匯出貼回這裡 */
   plans: {
+    2026: {   /* 補建的計畫：場次請依實際辦理的日期填入 */
+      docNo: 'ISMS-L4-22',
+      title: '2026 年度資訊安全管理訓練計畫（補）',
+      preparedBy: '資訊安全工作小組',
+      approverRole: '資訊安全專責主管',
+      approvedBy: '',
+      approvedDate: '',
+      goals: ['新進人員到職當日完成資安規定宣導與保密切結書簽署，完成率 100%', '全員每年至少完成 1 次資安認知訓練（3 小時）並通過測驗，完成率 100%', '資訊與資安人員全年完成 4 門專業課程（合計 12 小時）'],
+      sessions: []
+    },
     2027: {
       docNo: 'ISMS-L4-22',
       title: '2027 年度資訊安全管理訓練計畫',
@@ -47,6 +57,16 @@ window.TENANTS["demo"] = Object.assign(window.TENANTS["demo"] || {}, {
         { id: 'S2706', courseId: '2027-A1', date: '2027-09-15', time: '14:00-17:00', mode: '線上', place: '線上自學', instructor: '資訊安全工作小組', code: 'AI2027B', note: '下半年梯次：新進與上半年未完成者' },
         { id: 'S2707', courseId: '2027-P4', date: '2027-11-17', time: '14:00-17:00', mode: '實體', place: '大會議室', instructor: 'Allan Lo 顧問', code: 'SBOM' }
       ]
+    },
+    2028: {   /* 場次待 2028 年課程主題確認後排定 */
+      docNo: 'ISMS-L4-22',
+      title: '2028 年度資訊安全管理訓練計畫',
+      preparedBy: '資訊安全工作小組',
+      approverRole: '資訊安全專責主管',
+      approvedBy: '',
+      approvedDate: '',
+      goals: ['新進人員到職當日完成資安規定宣導與保密切結書簽署，完成率 100%', '全員每年至少完成 1 次資安認知訓練（3 小時）並通過測驗，完成率 100%', '資訊與資安人員全年完成 4 門專業課程（合計 12 小時）'],
+      sessions: []
     }
   }
 });
