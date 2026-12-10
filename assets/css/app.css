@@ -114,6 +114,8 @@ details.card > summary { cursor: pointer; font-weight: 900; }
 .ccard:hover, .tile:hover, .stall:hover { transform: translate(-2px, -3px) rotate(-.5deg); }
 .ccard { border-top: 12px solid var(--c); } .ccard .emo { font-size: 36px; line-height: 1; } .ccard b { font-size: 17px; } .ccard small { color: var(--muted); }
 .ccard .tag { align-self: flex-start; margin-top: 4px; } .ccard .st { font-size: 13px; font-weight: 700; }
+.ccard-wrap { position: relative; display: flex; } .ccard-wrap .ccard { flex: 1; min-width: 0; } .ccard-share { position: absolute; top: 20px; right: 10px; z-index: 1; }
+.share { max-width: 420px; } .share-url { width: 100%; font-size: 14px; padding: 8px 10px; border: var(--line); border-radius: 10px; background: #fff; } .share-qr { width: min(220px, 60vw); margin: 12px auto 4px; } .share .dialog-actions { flex-wrap: wrap; }
 .bar { display: block; height: 10px; border: 2px solid var(--ink); border-radius: 999px; background: #eee; overflow: hidden; margin-top: auto; } .bar i { display: block; height: 100%; background: var(--teal); }
 .tile i, .stall .emo { font-style: normal; font-size: 30px; line-height: 1.1; } .tile small, .stall small { color: var(--muted); }
 .stall { align-items: center; text-align: center; padding: 22px 12px; background: var(--cream); } .stall:nth-child(2n) { background: #e8fbfa; } .stall .emo { font-size: 46px; }

@@ -63,14 +63,38 @@
     return box;
   });
 
+  /* ---------- 課程分享：每門課有自己的網址 courses/<年度>/<代號>/（tools/publish.mjs 產生） ---------- */
+  App.courseUrl = (m) => new URL('courses/' + m.year + '/' + m.id + '/?t=' + encodeURIComponent(App.tenantId), location.href.split(/[?#]/)[0]).href;
+  App.shareCourse = function (m) {
+    const url = App.courseUrl(m), text = m.emoji + ' ' + m.title + '｜' + App.tenant.short + ' 資安課程';
+    const qr = window.qrcode(0, 'M');
+    qr.addData(url); qr.make();
+    const inp = h('input', { class: 'share-url', readonly: true, value: url, 'aria-label': '課程網址', onfocus: (e) => e.target.select() });
+    const copy = async () => {
+      try { await navigator.clipboard.writeText(url); } catch (e) { inp.focus(); inp.select(); document.execCommand('copy'); }
+      App.toast('已複製課程網址');
+    };
+    const dlg = App.dialog(h('div', { class: 'share' },
+      h('h3', {}, '🔗 分享課程'), h('p', {}, h('b', {}, m.emoji + ' ' + m.title)),
+      inp,
+      h('div', { class: 'qr share-qr', html: qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }) }),
+      h('p', { class: 'muted small' }, '把網址或 QR Code 傳給同仁，點開就是這門課（' + App.tenant.short + '）。'),
+      h('div', { class: 'dialog-actions' },
+        navigator.share ? h('button', { type: 'button', class: 'btn', onclick: () => navigator.share({ title: text, text, url }).catch(() => {}) }, '📤 分享…') : null,
+        h('button', { type: 'button', class: 'btn primary', onclick: copy }, '複製網址'),
+        h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, '關閉'))));
+  };
+  App.shareButton = (m, label, cls) => h('button', { type: 'button', class: cls || 'btn small', title: '分享這門課的網址', 'aria-label': '分享「' + m.title + '」的網址', onclick: () => App.shareCourse(m) }, label || '🔗 分享');
+
   /* ---------- 課程清單 ---------- */
   function courseCard(m) {
     const s = App.courseState(m), T = App.TYPE[m.type];
-    return h('a', { class: 'ccard', href: '#course/' + m.id, style: { '--c': T.color } },
+    return h('div', { class: 'ccard-wrap' }, h('a', { class: 'ccard', href: '#course/' + m.id, style: { '--c': T.color } },
       h('span', { class: 'emo' }, m.emoji), h('span', { class: 'tag' }, T.emo + ' ' + T.name + '｜' + m.hours + ' 小時'),
       h('b', {}, m.title), h('small', {}, m.subtitle),
       h('span', { class: 'bar' }, h('i', { style: { width: (s.done ? 100 : Math.round((s.seen / Math.max(1, s.total)) * 90)) + '%' } })),
-      h('span', { class: 'st' }, s.done ? '✅ 已完訓' : s.seen ? '已看 ' + s.seen + '/' + s.total + ' 單元' : s.attended ? '已簽到，待測驗' : '尚未開始'));
+      h('span', { class: 'st' }, s.done ? '✅ 已完訓' : s.seen ? '已看 ' + s.seen + '/' + s.total + ' 單元' : s.attended ? '已簽到，待測驗' : '尚未開始')),
+      App.shareButton(m, '🔗 分享', 'btn small ccard-share'));
   }
   App.route(/^courses$/, () => {
     const all = App.courses(), years = [...new Set(all.map((c) => c.year))].sort((a, b) => b - a);
@@ -110,7 +134,8 @@
           h('p', { class: 'cta' },
             h('a', { class: 'btn primary big', href: '#play/' + id + '/' + (next < 0 ? 0 : next) }, s.seen === 0 ? '▶ 開始上課' : next < 0 ? '↺ 重看課程' : '▶ 繼續第 ' + (next + 1) + ' 單元'),
             canQuiz ? h('a', { class: 'btn big', href: '#quiz/' + id }, s.pass ? '📝 再測一次' : '📝 課後測驗') : h('span', { class: 'btn big disabled', title: '看完所有單元或完成實體課簽到後開放' }, '🔒 課後測驗'),
-            s.done ? h('a', { class: 'btn big', href: '#cert/' + id }, '🎓 完訓證明') : null))),
+            s.done ? h('a', { class: 'btn big', href: '#cert/' + id }, '🎓 完訓證明') : null,
+            App.shareButton(Object.assign({ year: c.year, emoji: c.emoji, title: c.title }, m), '🔗 分享課程', 'btn big')))),
       h('section', { class: 'steps-row' },
         h('span', { class: s.all || s.attended ? 'on' : '' }, '① 上課', h('small', {}, s.attended ? '已簽到' : s.seen + '/' + s.total + ' 單元')),
         h('span', { class: s.pass ? 'on' : '' }, '② 課後測驗', h('small', {}, s.score !== undefined ? s.score + ' 分' : c.quiz.pass + ' 分及格')),

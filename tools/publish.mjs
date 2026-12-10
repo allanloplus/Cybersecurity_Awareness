@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /* 上架：掃描 courses/<年度>/<代號>/course.js，重建 courses/registry.js（平台的課程清單）。
    用法：node tools/publish.mjs            先跑格式檢查，全部通過才更新清單
+   同時產生每門課的分享網址頁 courses/<年度>/<代號>/index.html。
    課程 course.js 內若有 status: 'draft' 則不上架。 */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,6 +33,34 @@ for (const y of fs.readdirSync(base).sort()) {
     list.push({ id: c.id, year: c.year, type: c.type, title: c.title, subtitle: c.subtitle, emoji: c.emoji, hours: c.hours, audience: c.audience,
       level: c.level, summary: c.summary, units: c.units.length, lines, questions: c.quiz.questions.length, voiced, status: c.status || 'ready' });
   }
+}
+/* 每門課一個獨立網址（分享用）：courses/<年度>/<代號>/ → 帶著 ?t=<企業> 轉到平台的課程介紹頁 */
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+for (const c of list) {
+  const page = path.join(base, String(c.year), c.id, 'index.html');
+  if (c.status === 'draft') { fs.rmSync(page, { force: true }); continue; }
+  const desc = `${c.subtitle}｜${c.hours} 小時｜${c.summary}`;
+  fs.writeFileSync(page, `<!DOCTYPE html>
+<!-- 自動產生：node tools/publish.mjs。課程的分享網址，請勿手動修改。 -->
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(c.title)}｜資安巷口</title>
+<meta name="description" content="${esc(desc)}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="資安巷口｜資安認知課程平台">
+<meta property="og:title" content="${esc(c.emoji + ' ' + c.title)}">
+<meta property="og:description" content="${esc(desc)}">
+<script>location.replace('../../../' + location.search + '#course/${c.id}');</script>
+</head>
+<body style="font-family:sans-serif;padding:24px;line-height:1.7">
+<h1>${esc(c.emoji + ' ' + c.title)}</h1>
+<p>${esc(c.subtitle)}</p>
+<p><a href="../../../#course/${c.id}">前往課程 →</a></p>
+</body>
+</html>
+`);
 }
 const order = { onboarding: 0, annual: 1, pro: 2 };
 list.sort((a, b) => b.year - a.year || order[a.type] - order[b.type] || a.id.localeCompare(b.id));
