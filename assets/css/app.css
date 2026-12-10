@@ -251,3 +251,5 @@ select { max-width: 100%; } .admin .card { overflow-x: auto; } .board { max-heig
 .dialog-form .alt { margin: 14px 0 0; padding-top: 10px; border-top: 2px dashed rgba(27, 35, 64, .25); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .hrbox { background: #fff6d6; border-style: solid; } .hrbox h3 { margin-top: 0; } .hrbox .cta { margin-bottom: 0; }
 .bigdate { font-size: 20px; padding: 2px 10px; background: var(--yellow); border: 2px solid var(--ink); border-radius: 10px; }
+.share.notice { max-width: 640px; } .notice-text { width: 100%; font: inherit; font-size: 14px; line-height: 1.6; padding: 10px; border: var(--line); border-radius: 10px; background: #fff; resize: vertical; }
+.notice-opts { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 8px 0; font-size: 14px; } .notice-opts select { max-width: 100%; } .share details { margin: 10px 0; } .share details summary { cursor: pointer; font-weight: 700; }

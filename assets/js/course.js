@@ -122,26 +122,77 @@
 
   /* ---------- 課程分享：每門課有自己的網址 courses/<年度>/<代號>/（tools/publish.mjs 產生） ---------- */
   App.courseUrl = (m) => new URL('courses/' + m.year + '/' + m.id + '/?t=' + encodeURIComponent(App.tenantId), location.href.split(/[?#]/)[0]).href;
-  App.shareCourse = function (m) {
-    const url = App.courseUrl(m), text = m.emoji + ' ' + m.title + '｜' + App.tenant.short + ' 資安課程';
+  /* 課程簡介與上課通知：承辦人複製這段文字（含課程連結）通知要上課的同仁 */
+  App.courseNotice = function (c, ses, brief) {
+    const t = App.tenant, T = App.TYPE[c.type], url = App.courseUrl(c), onb = c.type === 'onboarding';
+    const L = ['【資安教育訓練通知】' + c.title, '', '各位同仁好：', ''];
+    L.push(onb ? '歡迎加入' + t.short + '！請於到職當天完成下列新進人員資安課程。'
+      : ses ? t.short + '將舉辦下列資安教育訓練，請準時參加。' : '請於期限內完成下列資安教育訓練。', '');
+    L.push('■ 課程：' + c.title + (c.subtitle ? '－' + c.subtitle : ''));
+    L.push('■ 類別／時數：' + c.year + ' 年度｜' + T.name + '課程｜' + c.hours + ' 小時');
+    L.push('■ 對象：' + c.audience);
+    if (ses) {
+      L.push('■ 時間：' + ses.date + ' ' + (ses.time || ''));
+      L.push('■ 方式／地點：' + ses.mode + (ses.place ? '｜' + ses.place : ''));
+      if (ses.instructor) L.push('■ 講師：' + ses.instructor);
+      if (ses.note) L.push('■ 備註：' + ses.note);
+    } else if (onb) L.push('■ 時間：到職當天，於線上自行上課（不排固定場次）');
+    else L.push('■ 方式：線上自學', '■ 完成期限：＿＿月＿＿日前');
+    L.push('■ 課程連結：' + url, '');
+    L.push('【課程簡介】', App.fill(c.summary));
+    if (!brief) {
+      L.push('', '【學完你能】'); c.objectives.forEach((x) => L.push('・' + App.fill(x)));
+      L.push('', '【課程單元】'); c.units.forEach((u, i) => L.push((i + 1) + '. ' + u.title));
+    }
+    L.push('', '【上課方式】');
+    const steps = ['點選上方課程連結，第一次使用請輸入姓名與員工編號。'];
+    if (onb) steps.push('登記上課日期，看完全部單元。');
+    else if (ses && onsite(ses)) steps.push('實體課：到場後用手機掃描講師螢幕上的 QR Code 簽到。' + (/線上/.test(ses.mode) ? '無法到場者，請在課程頁按「線上報到」並看完全部單元。' : ''));
+    else steps.push('在課程頁' + (ses ? '按「線上報到」，並' : '') + '看完全部單元。');
+    steps.push('完成課後測驗（' + c.quiz.pass + ' 分及格，可重考）。');
+    if (onb) steps.push('簽收員工資安守則、簽署保密切結書。', '下載完訓證明（PDF）並交給人資單位（HR）。');
+    steps.forEach((x, i) => L.push((i + 1) + '. ' + x));
+    L.push('', '如有問題請洽：' + App.fill('{{contact}}'));
+    return L.join('\n');
+  };
+  App.shareCourse = async function (m, sesId) {
+    const c = await App.loadCourse(m.id), url = App.courseUrl(c);
+    const list = App.sessions().filter((x) => x.courseId === c.id), today = App.ymd();
+    let ses = list.find((x) => x.id === sesId) || (sesId === undefined && list.find((x) => x.date >= today)) || null, brief = false;
     const qr = window.qrcode(0, 'M');
     qr.addData(url); qr.make();
+    const ta = h('textarea', { class: 'notice-text', rows: 14, 'aria-label': '課程簡介與上課通知' });
     const inp = h('input', { class: 'share-url', readonly: true, value: url, 'aria-label': '課程網址', onfocus: (e) => e.target.select() });
-    const copy = async () => {
-      try { await navigator.clipboard.writeText(url); } catch (e) { inp.focus(); inp.select(); document.execCommand('copy'); }
-      App.toast('已複製課程網址');
+    const fill = () => { ta.value = App.courseNotice(c, ses, brief); };
+    const copy = async (text, el, msg) => {
+      try { await navigator.clipboard.writeText(text); } catch (e) { el.focus(); el.select(); document.execCommand('copy'); }
+      App.toast(msg);
     };
-    const dlg = App.dialog(h('div', { class: 'share' },
-      h('h3', {}, '🔗 分享課程'), h('p', {}, h('b', {}, m.emoji + ' ' + m.title)),
-      inp,
-      h('div', { class: 'qr share-qr', html: qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }) }),
-      h('p', { class: 'muted small' }, '把網址或 QR Code 傳給同仁，點開就是這門課（' + App.tenant.short + '）。'),
+    const subject = '【資安教育訓練通知】' + c.title;
+    const mail = () => {
+      let body = ta.value;
+      if (encodeURIComponent(body).length > 1800) { body = App.courseNotice(c, ses, true).split('\n【上課方式】')[0] + '\n（完整課程簡介請見課程連結）'; App.toast('郵件軟體有長度限制，已帶入精簡內容；完整內容可用「複製通知內容」貼上。'); }
+      location.href = 'mailto:?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+    };
+    fill();
+    const dlg = App.dialog(h('div', { class: 'share notice' },
+      h('h3', {}, '📣 課程簡介與上課通知'), h('p', {}, h('b', {}, c.emoji + ' ' + c.title)),
+      h('p', { class: 'muted small' }, '給訓練承辦人：把下面的課程簡介與連結複製到電子郵件或通訊軟體，通知要上課的同仁。內容可以直接修改。'),
+      h('div', { class: 'notice-opts' },
+        list.length ? h('label', {}, '場次 ', h('select', { onchange: (e) => { ses = list.find((x) => x.id === e.target.value) || null; fill(); } },
+          h('option', { value: '' }, '不指定（線上自學）'), list.map((x) => h('option', { value: x.id, selected: ses && x.id === ses.id }, x.date + ' ' + (x.time || '') + '｜' + x.mode)))) : null,
+        h('label', {}, h('input', { type: 'checkbox', onchange: (e) => { brief = e.target.checked; fill(); } }), ' 精簡版（不列學習目標與單元）')),
+      ta,
       h('div', { class: 'dialog-actions' },
-        navigator.share ? h('button', { type: 'button', class: 'btn', onclick: () => navigator.share({ title: text, text, url }).catch(() => {}) }, '📤 分享…') : null,
-        h('button', { type: 'button', class: 'btn primary', onclick: copy }, '複製網址'),
-        h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, '關閉'))));
+        h('button', { type: 'button', class: 'btn primary', onclick: () => copy(ta.value, ta, '已複製通知內容') }, '📋 複製通知內容'),
+        h('button', { type: 'button', class: 'btn', onclick: mail }, '✉️ 用電子郵件寄出'),
+        navigator.share ? h('button', { type: 'button', class: 'btn', onclick: () => navigator.share({ title: subject, text: ta.value }).catch(() => {}) }, '📤 分享…') : null),
+      h('details', {}, h('summary', {}, '只要課程網址或 QR Code'),
+        inp, h('div', { class: 'qr share-qr', html: qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }) }),
+        h('p', {}, h('button', { type: 'button', class: 'btn small', onclick: () => copy(url, inp, '已複製課程網址') }, '複製網址'))),
+      h('div', { class: 'dialog-actions' }, h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, '關閉'))));
   };
-  App.shareButton = (m, label, cls) => h('button', { type: 'button', class: cls || 'btn small', title: '分享這門課的網址', 'aria-label': '分享「' + m.title + '」的網址', onclick: () => App.shareCourse(m) }, label || '🔗 分享');
+  App.shareButton = (m, label, cls) => h('button', { type: 'button', class: cls || 'btn small', title: '課程簡介、連結與上課通知', 'aria-label': '「' + m.title + '」的課程簡介與上課通知', onclick: () => App.shareCourse(m) }, label || '📣 簡介／通知');
 
   /* ---------- 課程清單 ---------- */
   function courseCard(m) {
@@ -151,7 +202,7 @@
       h('b', {}, m.title), h('small', {}, m.subtitle),
       h('span', { class: 'bar' }, h('i', { style: { width: (s.done ? 100 : Math.round((s.seen / Math.max(1, s.total)) * 90)) + '%' } })),
       h('span', { class: 'st' }, s.done ? '✅ 已完訓' : s.seen ? '已看 ' + s.seen + '/' + s.total + ' 單元' : s.attended ? '已簽到，待測驗' : '尚未開始')),
-      App.shareButton(m, '🔗 分享', 'btn small ccard-share'));
+      App.shareButton(m, '📣 通知', 'btn small ccard-share'));
   }
   App.route(/^courses$/, () => {
     const all = App.courses(), years = [...new Set(all.map((c) => c.year))].sort((a, b) => b - a);
@@ -202,7 +253,7 @@
             h('a', { class: 'btn primary big', href: playHref, onclick: onb && !cd ? (e) => { e.preventDefault(); classDateDialog(c, () => App.go(playHref)); } : null }, s.seen === 0 ? '▶ 開始上課' : next < 0 ? '↺ 重看課程' : '▶ 繼續第 ' + (next + 1) + ' 單元'),
             canQuiz ? h('a', { class: 'btn big', href: '#quiz/' + id }, s.pass ? '📝 再測一次' : '📝 課後測驗') : h('span', { class: 'btn big disabled', title: '看完所有單元或完成實體課簽到後開放' }, '🔒 課後測驗'),
             s.done ? h('a', { class: 'btn big', href: '#cert/' + id }, '🎓 完訓證明') : null,
-            App.shareButton(Object.assign({ year: c.year, emoji: c.emoji, title: c.title }, m), '🔗 分享課程', 'btn big')))),
+            App.shareButton(Object.assign({ year: c.year, emoji: c.emoji, title: c.title }, m), '📣 課程簡介／通知同仁', 'btn big')))),
       h('section', { class: 'steps-row' },
         h('span', { class: s.all || s.attended ? 'on' : '' }, '① 上課', h('small', {}, s.attended ? '已簽到' : s.seen + '/' + s.total + ' 單元' + (onb && cd ? '｜' + cd : ''))),
         h('span', { class: s.pass ? 'on' : '' }, '② 課後測驗', h('small', {}, s.score !== undefined ? s.score + ' 分' : c.quiz.pass + ' 分及格')),
