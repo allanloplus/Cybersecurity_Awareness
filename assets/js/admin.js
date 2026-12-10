@@ -12,13 +12,67 @@
         h('label', { class: 'field' }, h('span', {}, '進入碼'), inp), msg, h('p', {}, h('button', { class: 'btn primary' }, '進入'))));
   }
 
-  /* 年度計畫：以企業設定檔為底，管理者的調整存在本機（planOverride），可匯出貼回設定檔 */
+  /* 年度計畫：以企業設定檔為底。有紀錄後端時，修改存到後端對所有人生效；沒有時存在本機（planOverride），可匯出貼回設定檔 */
   const plans = () => App.tenant.plans || {};
   function savePlan(y, p) {
     const over = App.store.get('planOverride', {});
     over[y] = p;
     App.store.set('planOverride', over);
-    App.tenant.plans = Object.assign({}, App.tenant.plans, over);
+    App.applyPlans();
+    publishSoon();
+  }
+  /* ---- 有紀錄後端時：修改直接存到後端，所有人看到的就是最新版本 ---- */
+  const keyName = () => 'sa:adminkey:' + App.tenantId;
+  async function adminKey(again) {
+    let k = again ? '' : sessionStorage.getItem(keyName());
+    if (!k) { k = await App.ask('請輸入紀錄後端的管理金鑰（部署 Apps Script 時設定的 ADMIN_KEY）', '', 'password'); if (k) sessionStorage.setItem(keyName(), k); }
+    return k;
+  }
+  const pending = () => Object.keys(App.store.get('planOverride', {}));
+  let pubTimer = null, pubBusy = false, pubMsg = '';
+  function pubState() {
+    const el = document.getElementById('pubstate');
+    if (!el) return;
+    const n = pending().length;
+    el.className = 'noprint pubstate ' + (!App.backendUrl() ? 'local' : n ? 'wait' : 'ok');
+    el.replaceChildren(!App.backendUrl() ? '💾 尚未設定紀錄後端：這裡的修改只存在你這台裝置。要讓所有人看到，請用「匯出設定」交給網站維護者。'
+      : pubBusy ? '⏳ 儲存中…' : n ? h('span', {}, '⚠️ ' + (pubMsg || '有修改尚未存到後端') + '（' + pending().join('、') + ' 年度），目前只有這台裝置看得到。 ', h('button', { class: 'btn small primary', onclick: () => publish(true) }, '存到後端'))
+        : '🟢 已連線紀錄後端：這裡的修改會直接存到後端，所有人重新整理後就會看到。');
+  }
+  function publishSoon() { pubState(); if (!App.backendUrl()) return; clearTimeout(pubTimer); pubTimer = setTimeout(() => publish(false), 800); }
+  async function publish(askAgain) {
+    if (!App.backendUrl() || pubBusy || !pending().length) return pubState();
+    const key = await adminKey(askAgain && /金鑰/.test(pubMsg));
+    if (!key) { pubMsg = '尚未輸入管理金鑰'; return pubState(); }
+    pubBusy = true; pubState();
+    try {
+      for (const y of pending()) {
+        const sent = JSON.stringify(App.store.get('planOverride', {})[y]);
+        await App.pushPlan(y, JSON.parse(sent), key);
+        const over = App.store.get('planOverride', {});
+        if (JSON.stringify(over[y]) === sent) { delete over[y]; App.store.set('planOverride', over); }   /* 送出期間又改過的，留著下一輪再送 */
+      }
+      pubMsg = '';
+    } catch (e) {
+      pubMsg = '存到後端失敗：' + e.message;
+      if (/金鑰/.test(e.message)) sessionStorage.removeItem(keyName());
+    }
+    pubBusy = false; pubState();
+    if (pending().length && !pubMsg) publishSoon();
+  }
+  /* 刪除一個年度的計畫：設定檔裡有的年度會回到設定檔的內容 */
+  async function removePlan(y) {
+    const inBase = !!App.basePlans[y];
+    if (!await App.confirm(inBase ? '把 ' + y + ' 年度計畫還原成企業設定檔的內容？這裡做過的修改會消失。' : '刪除 ' + y + ' 年度計畫？', inBase ? '還原' : '刪除')) return;
+    const over = App.store.get('planOverride', {});
+    delete over[y]; App.store.set('planOverride', over);
+    if (App.backendUrl() && App.store.get('plansRemote', {})[y]) {
+      const key = await adminKey();
+      if (!key) return;
+      try { await App.pushPlan(y, null, key); } catch (e) { if (/金鑰/.test(e.message)) sessionStorage.removeItem(keyName()); App.toast('刪除失敗：' + e.message, 'err'); return; }
+    }
+    App.applyPlans(); year = null; App.render();
+    App.toast(inBase ? '已還原 ' + y + ' 年度計畫' : '已刪除 ' + y + ' 年度計畫');
   }
   const itemTitle = (s) => { const m = s.courseId ? App.courseMeta(s.courseId) : App.libItem(s.libId); return m ? (m.emoji || m.e) + ' ' + (m.title || m.t) : (s.courseId || s.libId); };
   const itemHours = (s) => { const m = s.courseId ? App.courseMeta(s.courseId) : App.libItem(s.libId); return (m && m.hours) || ''; };
@@ -46,11 +100,12 @@
     } },
       h('h2', {}, isNew ? '＋ 新增年度計畫' : '✏️ 編輯計畫資訊'),
       isNew ? h('p', { class: 'hint' }, '可以建立下一年度（如 2028），也可以補建過去的年度（如 2026）。文件編號、制訂人與訓練目標先帶入 ' + year + ' 年度的內容，可直接修改。') : null,
-      f('年度', yr), f('計畫名稱', title, isNew ? '補建的計畫可在名稱註明，例如「2026 年度資訊安全訓練計畫（補）」。' : ''), f('文件編號', docNo), f('制訂人／單位', prep), f('核准人職稱', role), f('訓練目標（一行一項）', goals), err,
+      f('年度', yr), f('計畫名稱', title, ''), f('文件編號', docNo), f('制訂人／單位', prep), f('核准人職稱', role), f('訓練目標（一行一項）', goals), err,
       h('div', { class: 'dialog-actions' }, h('button', { class: 'btn primary' }, isNew ? '建立' : '儲存'), h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, '取消'))), 'wide');
   }
 
   function planTab() {
+    setTimeout(pubState, 0);
     const ys = Object.keys(plans()).sort();
     if (!year || !plans()[year]) {   /* 預設顯示接下來有場次的年度；沒有的話顯示最後一個排了場次的年度 */
       const up = App.sessions(null, true).find((s) => s.date >= App.ymd()), has = ys.filter((y) => (plans()[y].sessions || []).length);
@@ -69,7 +124,8 @@
       h('div', { class: 'noprint toolbar' }, h('label', {}, '年度 ', h('select', { onchange: (e) => { year = e.target.value; App.render(); } }, ys.map((y) => h('option', { value: y, selected: y === year }, y + (App.planShown(y) ? '' : '（前台不顯示）'))))),
         h('button', { class: 'btn small primary', onclick: () => planDialog() }, '＋ 新增年度計畫'), h('button', { class: 'btn small', onclick: () => planDialog(p) }, '✏️ 編輯計畫資訊'),
         h('button', { class: 'btn small', onclick: () => App.print() }, '🖨️ 列印計畫表'), h('button', { class: 'btn small', onclick: () => exportPlan(p) }, '匯出設定（貼回 tenant.js）'),
-        App.store.get('planOverride') ? h('button', { class: 'btn small ghost', onclick: () => { App.confirm('放棄這台裝置上的調整（含新增的年度計畫），回到企業設定檔的內容？').then((ok) => { if (ok) { App.store.del('planOverride'); location.reload(); } }); } }, '還原為設定檔內容') : null),
+        !App.basePlans[year] || (App.store.get('planOverride', {})[year] || App.store.get('plansRemote', {})[year]) ? h('button', { class: 'btn small ghost', onclick: () => removePlan(year) }, App.basePlans[year] ? '還原為設定檔內容' : '刪除這份計畫') : null),
+      h('p', { id: 'pubstate', class: 'noprint pubstate' }),
       h('p', { class: 'noprint showbar' + (App.planShown(year) ? ' on' : '') },
         h('label', {}, h('input', { type: 'checkbox', checked: App.planShown(year), onchange: (e) => { p.show = e.target.checked; savePlan(year, p); App.render(); } }), ' 在前台顯示這份計畫（學員的「年度計畫」頁、首頁的接下來的課、課程頁的場次）'),
         h('small', { class: 'muted' }, typeof p.show === 'boolean' ? '已手動設定。' : '未設定時，前台只顯示今年度與明年度的計畫。',
@@ -105,7 +161,7 @@
   function exportPlan(p) {
     const txt = '/* 貼到 tenants/' + App.tenantId + '/tenant.js 的 plans 內，取代 ' + year + ' 年的內容 */\n' + year + ': ' + JSON.stringify(p, null, 2) + '\n';
     const ta = h('textarea', { class: 'code', readonly: true, rows: 16 }, txt);
-    App.dialog(h('div', { class: 'dialog-form wide' }, h('h2', {}, '匯出年度計畫設定'), h('p', { class: 'hint' }, '管理區的調整（含新增的年度計畫）只存在你這台裝置。要讓所有學員看到，請把下面的內容交給網站維護者貼回企業設定檔（或請 Claude Code 代為更新）。'), ta,
+    App.dialog(h('div', { class: 'dialog-form wide' }, h('h2', {}, '匯出年度計畫設定'), h('p', { class: 'hint' }, App.backendUrl() ? '已連線紀錄後端，修改會直接對所有人生效，不需要匯出。這份內容可當作備份，或交給網站維護者寫回企業設定檔。' : '管理區的調整（含新增的年度計畫）只存在你這台裝置。要讓所有學員看到，請把下面的內容交給網站維護者貼回企業設定檔（或請 Claude Code 代為更新）。'), ta,
       h('div', { class: 'dialog-actions' }, h('button', { class: 'btn primary', onclick: () => { ta.select(); navigator.clipboard && navigator.clipboard.writeText(txt).then(() => App.toast('已複製')); } }, '複製'))), 'wide');
   }
 
@@ -132,14 +188,14 @@
   const allRecords = () => remote || App.records();
   async function loadRemote() {
     const url = App.tenant.backend && App.tenant.backend.url;
-    const key = prompt('請輸入紀錄後端的管理金鑰（部署 Apps Script 時設定的 ADMIN_KEY）：');
+    const key = await adminKey();
     if (!key) return;
     try {
       const out = await (await fetch(url + (url.includes('?') ? '&' : '?') + 'action=list&tenant=' + encodeURIComponent(App.tenantId) + '&key=' + encodeURIComponent(key))).json();
       if (!out.ok) throw new Error(out.error || '後端拒絕');
       remote = out.records.map((r) => Object.assign({}, r, { ts: +r.ts, pass: r.pass === true || r.pass === 'true', score: r.score === '' ? undefined : +r.score }));
       App.toast('已載入 ' + remote.length + ' 筆後端紀錄');
-    } catch (e) { App.toast('載入失敗：' + e.message, 'err'); }
+    } catch (e) { if (/金鑰/.test(e.message)) sessionStorage.removeItem(keyName()); App.toast('載入失敗：' + e.message, 'err'); }
     App.render();
   }
   function recTab() {
@@ -186,7 +242,7 @@
         [['企業代號（網址 ?t=）', t.id], ['資訊安全政策', t.policy ? (t.policy.docNo || '') + ' ' + (t.policy.version || '') + '｜' + (t.policy.statement || '').slice(0, 40) + '…' : '未設定'],
           ['員工資安守則', r.title ? (r.docNo || '') + ' ' + r.title + ' ' + (r.version || '') + '｜' + topics.length + ' / 10 個主題' + (topics.length < 10 ? '（未對應：' + ALL.filter((k) => !topics.includes(k)).join('、') + '）' : '') : '未設定'],
           ['通報窗口', App.fill('{{contact}}')], ['保密切結書', (t.nda && ((t.nda.docNo || '') + ' ' + t.nda.title)) || '未設定'],
-          ['紀錄後端', t.backend && t.backend.url ? '已設定（Google 試算表）' : '未設定：紀錄只存在各學員的瀏覽器']].map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))))),
+          ['紀錄後端', t.backend && t.backend.url ? '已設定（Google 試算表）：訓練紀錄會彙整，年度計畫的修改對所有人生效' : '未設定：紀錄與年度計畫的修改只存在各自的瀏覽器']].map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))))),
         h('p', { class: 'hint' }, '更換政策與守則：把企業的 Word 檔交給 Claude Code，執行 /tenant-new（或 python3 tools/import_tenant.py），就會產生 tenants/<代號>/ 的設定檔。課程內容不用改，黑板會自動顯示該企業的條文。')),
       h('div', { class: 'card' }, h('h3', {}, '📦 已上架課程'), h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['代號', '課程', '類別', '時數', '單元', '台詞', '題庫', '語音', '簡介／通知'].map((x) => h('th', {}, x)))),
         h('tbody', {}, App.courses().map((c) => h('tr', {}, h('td', {}, c.id), h('td', {}, h('a', { href: '#course/' + c.id }, c.title)), h('td', {}, App.TYPE[c.type].name), h('td', {}, c.hours), h('td', {}, c.units), h('td', {}, c.lines), h('td', {}, c.questions), h('td', {}, c.voiced ? '🔊' : '瀏覽器語音'), h('td', {}, App.shareButton(c)))))),

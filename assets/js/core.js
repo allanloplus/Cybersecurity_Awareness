@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const App = (window.App = {});
-  const VER = '20261210k';
+  const VER = '20261210l';
 
   /* ---------- DOM ---------- */
   App.h = function h(tag, attrs, ...kids) {
@@ -86,9 +86,40 @@
     await App.loadScript(base + 'voice/voice.js').catch(() => {});   /* 政策朗讀的語音；沒有時改用瀏覽器語音 */
     App.tenant = (window.TENANTS || {})[App.tenantId];
     if (!App.tenant) throw new Error('找不到企業設定 ' + App.tenantId);
-    const over = App.store.get('planOverride');   /* 管理者在本機調整過的年度計畫 */
-    if (over) App.tenant.plans = Object.assign({}, App.tenant.plans, over);
+    App.basePlans = App.tenant.plans || {};
+    App.applyPlans();
+    if (App.backendUrl()) {   /* 有紀錄後端：年度計畫以後端為準。有快取就先用，背景更新；第一次則等一下 */
+      const fresh = App.loadPlans().then((changed) => { if (changed && App.started && !/^#?(play|quiz|nda|game)/.test(location.hash)) App.render(); });
+      if (!App.store.get('plansRemote')) await Promise.race([fresh, new Promise((ok) => setTimeout(ok, 3500))]);
+    }
     return App.tenant;
+  };
+  /* 年度計畫 = 企業設定檔 ← 後端保存的版本 ← 這台裝置還沒發布的修改 */
+  App.backendUrl = () => (App.tenant && App.tenant.backend && App.tenant.backend.url) || '';
+  App.applyPlans = function () {
+    const remote = App.backendUrl() ? App.store.get('plansRemote', {}) : {};
+    App.tenant.plans = Object.assign({}, App.basePlans, remote, App.store.get('planOverride', {}));
+  };
+  App.loadPlans = async function () {
+    const url = App.backendUrl();
+    try {
+      const out = await (await fetch(url + (url.includes('?') ? '&' : '?') + 'action=plans&tenant=' + encodeURIComponent(App.tenantId))).json();
+      if (!out || !out.ok || !out.plans) return false;
+      const changed = JSON.stringify(out.plans) !== JSON.stringify(App.store.get('plansRemote', null));
+      App.store.set('plansRemote', out.plans);
+      App.applyPlans();
+      return changed;
+    } catch (e) { return false; }   /* 離線或後端異常：沿用快取 */
+  };
+  /* 把一個年度的計畫存到後端（plan 為 null 表示刪除）；需要管理金鑰 */
+  App.pushPlan = async function (year, plan, key) {
+    const res = await fetch(App.backendUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: plan ? 'savePlan' : 'deletePlan', key, tenant: App.tenantId, year: String(year), plan }) });
+    const out = await res.json();
+    if (!out || !out.ok) throw new Error((out && out.error) || '後端拒絕');
+    const remote = App.store.get('plansRemote', {});
+    if (plan) remote[year] = plan; else delete remote[year];
+    App.store.set('plansRemote', remote);
   };
   /* 把 {{company}} 這類標記換成企業設定的值 */
   App.fill = function (s) {
@@ -164,9 +195,9 @@
         h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, '取消'))));
     dlg.addEventListener('close', () => done(ans));
   });
-  App.ask = (msg, val) => new Promise((done) => {
+  App.ask = (msg, val, type) => new Promise((done) => {
     let ans = null;
-    const inp = h('input', { value: val || '', required: true, maxlength: 60, autocomplete: 'off' });
+    const inp = h('input', { type: type || 'text', value: val || '', required: true, maxlength: 200, autocomplete: 'off' });
     const dlg = App.dialog(h('form', { class: 'dialog-form', onsubmit: (e) => { e.preventDefault(); ans = inp.value.trim(); dlg.close(); } }, h('label', { class: 'field' }, h('span', {}, msg), inp),
       h('div', { class: 'dialog-actions' }, h('button', { class: 'btn primary' }, '確定'), h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, '取消'))));
     dlg.addEventListener('close', () => done(ans));
@@ -415,6 +446,7 @@
     App.renderFoot();
     window.addEventListener('hashchange', App.render);
     window.addEventListener('online', App.sync);
+    App.started = true;
     App.render();
     App.sync();
   };

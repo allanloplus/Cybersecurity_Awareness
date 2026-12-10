@@ -1,9 +1,10 @@
 /**
  * 資安學堂｜紀錄後端（Google Apps Script + Google 試算表）
  * 收學員的簽到、測驗、簽收與簽署紀錄，寫進試算表的「records」工作表；管理者以金鑰讀取。
+ * 也保存承辦人在管理區編輯的年度訓練計畫（「plans」工作表）：任何人可讀取，寫入需要金鑰。
  * 部署步驟見 backend/README.md。每家企業各自部署一份，資料留在該企業自己的 Google 帳號。
  */
-var ADMIN_KEY = '請改成一組長的隨機字串';   // 管理區「載入全公司紀錄」時輸入；不要寫進網站設定檔
+var ADMIN_KEY = '請改成一組長的隨機字串';   // 管理區載入全公司紀錄、儲存年度計畫時輸入；不要寫進網站設定檔
 var SHEET = 'records';
 var COLS = ['id', 'ts', 'time', 'tenant', 'type', 'name', 'empId', 'dept', 'email', 'courseId', 'sessionId', 'mode', 'date', 'score', 'pass', 'attempt', 'wrong', 'doc', 'signed', 'hours', 'approver'];
 
@@ -12,6 +13,25 @@ function sheet_() {
   var sh = ss.getSheetByName(SHEET) || ss.insertSheet(SHEET);
   if (sh.getLastRow() === 0) sh.appendRow(COLS);
   return sh;
+}
+var PLAN_SHEET = 'plans';
+var PLAN_COLS = ['tenant', 'year', 'plan', 'updatedAt'];
+function planSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(PLAN_SHEET) || ss.insertSheet(PLAN_SHEET);
+  if (sh.getLastRow() === 0) sh.appendRow(PLAN_COLS);
+  return sh;
+}
+function keyOk_(k) {
+  return !!k && k === ADMIN_KEY && ADMIN_KEY.indexOf('請改成') !== 0;
+}
+/* 儲存或刪除一個年度的訓練計畫（需要金鑰）。plan 為 null 表示刪除 */
+function writePlan_(tenant, year, plan) {
+  var sh = planSheet_(), last = sh.getLastRow(), row = 0;
+  if (last > 1) sh.getRange(2, 1, last - 1, 2).getValues().forEach(function (r, i) { if (String(r[0]) === tenant && String(r[1]) === year) row = i + 2; });
+  if (plan === null) { if (row) sh.deleteRow(row); return; }
+  var vals = [[tenant, year, JSON.stringify(plan), Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss')]];
+  sh.getRange(row || last + 1, 1, 1, PLAN_COLS.length).setValues(vals);
 }
 function json_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
@@ -27,6 +47,16 @@ function doPost(e) {
   var lock = LockService.getScriptLock();
   try {
     var body = JSON.parse(e.postData.contents);
+    if (body.action === 'savePlan' || body.action === 'deletePlan') {
+      if (!keyOk_(body.key)) return json_({ ok: false, error: '金鑰不正確' });
+      var tenant = String(body.tenant || ''), year = String(body.year || '');
+      if (!/^[\w-]{1,40}$/.test(tenant) || !/^\d{4}$/.test(year)) return json_({ ok: false, error: 'bad request' });
+      var plan = body.action === 'deletePlan' ? null : body.plan;
+      if (plan !== null && (typeof plan !== 'object' || Array.isArray(plan) || JSON.stringify(plan).length > 45000)) return json_({ ok: false, error: '計畫內容格式不正確或太長' });
+      lock.waitLock(20000);
+      writePlan_(tenant, year, plan);
+      return json_({ ok: true });
+    }
     if (body.action !== 'append' || !Array.isArray(body.records) || body.records.length > 200) return json_({ ok: false, error: 'bad request' });
     lock.waitLock(20000);
     var sh = sheet_();
@@ -51,8 +81,14 @@ function doPost(e) {
 
 function doGet(e) {
   var p = e.parameter || {};
-  if (p.action !== 'list') return json_({ ok: true, service: 'security-alley-records' });
-  if (!p.key || p.key !== ADMIN_KEY || ADMIN_KEY.indexOf('請改成') === 0) return json_({ ok: false, error: '金鑰不正確' });
+  if (p.action === 'plans') {   /* 年度計畫：公開讀取（學員的年度計畫頁要用） */
+    var pv = planSheet_().getDataRange().getValues(), plans = {};
+    pv.shift();
+    pv.forEach(function (r) { if (String(r[0]) === String(p.tenant || '')) { try { plans[String(r[1])] = JSON.parse(r[2]); } catch (x) {} } });
+    return json_({ ok: true, plans: plans });
+  }
+  if (p.action !== 'list') return json_({ ok: true, service: 'security-academy-records', version: 2 });
+  if (!keyOk_(p.key)) return json_({ ok: false, error: '金鑰不正確' });
   var v = sheet_().getDataRange().getValues();
   var head = v.shift();
   var out = v.map(function (row) { var o = {}; head.forEach(function (h, i) { o[h] = row[i]; }); return o; })
