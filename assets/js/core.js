@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const App = (window.App = {});
-  const VER = '20261210n';
+  const VER = '20261210o';
 
   /* ---------- DOM ---------- */
   App.h = function h(tag, attrs, ...kids) {
@@ -218,9 +218,10 @@
     if (!w) { App.toast('瀏覽器擋住了新分頁。請允許彈出視窗，或在新分頁開啟平台後再列印。', 'err'); return; }
     w.document.write('<!DOCTYPE html><html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + document.title.replace(/</g, '&lt;') + '</title>' +
       '<base href="' + location.href.split(/[?#]/)[0] + '">' + css + '</head><body class="' + document.body.className + ' printwin">' +
-      '<p class="noprint printbar"><button class="btn primary" onclick="window.print()">🖨️ 列印</button> 若沒有自動跳出列印視窗，請按這個按鈕，或按 Ctrl＋P（Mac：⌘＋P）。印完可關閉這個分頁。</p>' +
+      '<p class="noprint printbar"><button class="btn primary" onclick="window.print()">🖨️ 列印</button> <button class="btn" onclick="window.close()">✕ 關閉</button> <span>這是列印專用的預覽頁，列印或取消後會自動關閉。若沒有跳出列印視窗，請按「列印」或 Ctrl＋P（Mac：⌘＋P）。</span></p>' +
       '<main id="app">' + body.innerHTML + '</main></body></html>');
     w.document.close();
+    w.addEventListener('afterprint', () => setTimeout(() => { try { w.close(); } catch (e) { /* 關不掉時，使用者按「關閉」 */ } }, 300));   /* 印完或取消後自動關閉，避免留下一個按鈕都沒作用的分頁 */
     w.addEventListener('load', () => setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* 被擋時，使用者按畫面上的按鈕 */ } }, 600));
   };
 
