@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const App = (window.App = {});
-  const VER = '20261210t';
+  const VER = '20261210u';
 
   /* ---------- DOM ---------- */
   App.h = function h(tag, attrs, ...kids) {
@@ -572,7 +572,7 @@
       h('a', { class: 'brand', href: '#home' }, h('span', { class: 'lantern' }, '🎓'), h('span', {}, h('b', {}, '資安學堂'), h('small', {}, t ? t.logo + ' ' + t.short + '｜資安教育訓練' : ''))),
       h('nav', { class: 'nav', 'aria-label': '主選單' }, NAV.map(([r, e, n]) => h('a', { href: '#' + r, class: cur === r ? 'on' : null, 'aria-current': cur === r ? 'page' : null }, h('i', {}, e), h('span', {}, n)))),
       h('a', { class: 'me-chip', href: '#me', title: '我的學習護照' }, h('span', { class: 'fire' }, '🔥' + (g.streak || 0)), h('span', { class: 'xp' }, '⭐' + g.xp), h('span', { class: 'nm' }, me ? me.name : App.authOn() ? '訪客｜登入' : '訪客')),
-      App.authOn() && App.session() ? h('button', { type: 'button', class: 'logout-btn', title: '登出', onclick: () => App.confirm('要登出嗎？這台裝置上的個人紀錄會清除（公司後端的紀錄不受影響）。', '登出').then((ok) => ok && App.logout()) }, '登出') : null);
+      ...(App.authOn() && App.session() ? [h('button', { type: 'button', class: 'logout-btn', title: '登出', onclick: () => App.confirm('要登出嗎？這台裝置上的個人紀錄會清除（公司後端的紀錄不受影響）。', '登出').then((ok) => ok && App.logout()) }, '登出')] : []));
   };
   App.renderFoot = function () {
     const t = App.tenant;

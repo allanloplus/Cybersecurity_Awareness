@@ -36,9 +36,9 @@
       { id: 'QUIZ-IT', e: '💡', t: "Allan's IT 知識測驗", d: '110 題中英雙語題庫，含環島闖關與夜市搶答', u: G + 'IS_Quiz/' }
     ] },
     { cat: 'game', name: '遊戲', emo: '🎲', items: [
-      { id: 'GAME-MONO', e: '🎲', t: '資安大富翁：快樂遊台灣', d: '環島 22 縣市的資安版大富翁', u: G + 'Monopoly/' },
-      { id: 'GAME-BIG2', e: '🃏', t: '資安大老二', d: '出牌環島，先回台北 101 拿到資安認證', u: G + 'big2/' },
-      { id: 'GAME-ISLAND', e: '🏝️', t: 'ISMS 資安小鎮', d: '逛小鎮認識管理制度', u: 'https://allanlo.123hi.org/isms_island/' }
+      { id: 'GAME-TOWN', e: '🏘️', t: 'ISMS 資安小鎮', d: '點選建築，認識 ISMS 的日常、每月、每季與每年工作', u: G + 'ISMS_WORK/isms-town/' },
+      { id: 'GAME-ZONE', e: '🏢', t: '實體安全大冒險｜自由探索版', d: '自由探索辦公區，認識 ISO/IEC 27001 實體安全控制項', u: G + 'ISO27001_A07/zone-explore/index.html' },
+      { id: 'GAME-BOARD', e: '🎲', t: 'ISMS 大富翁', d: '1～4 人擲骰子走完資安的一年，迎接年底外部稽核', u: G + 'ISMS_WORK/isms-boardgame/' }
     ] }
   ];
   App.libItem = function (id) {
