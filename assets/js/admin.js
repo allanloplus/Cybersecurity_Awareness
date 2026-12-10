@@ -23,6 +23,33 @@
   const itemTitle = (s) => { const m = s.courseId ? App.courseMeta(s.courseId) : App.libItem(s.libId); return m ? (m.emoji || m.e) + ' ' + (m.title || m.t) : (s.courseId || s.libId); };
   const itemHours = (s) => { const m = s.courseId ? App.courseMeta(s.courseId) : App.libItem(s.libId); return (m && m.hours) || ''; };
 
+  /* 新增年度計畫（如 2028，或補建 2026），或編輯計畫的名稱、文件編號、制訂人與訓練目標 */
+  function planDialog(cur) {
+    const isNew = !cur, base = plans()[year] || {}, p = cur || {};
+    const f = (label, el, hint) => h('label', { class: 'field' }, h('span', {}, label), el, hint ? h('small', { class: 'hint' }, hint) : null);
+    const yr = h('input', { type: 'number', min: 2000, max: 2100, step: 1, required: true, value: isNew ? Math.max(App.now().getFullYear(), ...Object.keys(plans()).map(Number).filter(Boolean)) + 1 : year, disabled: !isNew });
+    const title = h('input', { value: p.title || '', placeholder: '留白則為「＜年度＞ 年度資訊安全訓練計畫」', maxlength: 60 });
+    const docNo = h('input', { value: p.docNo || (isNew ? base.docNo || '' : ''), maxlength: 30 });
+    const prep = h('input', { value: p.preparedBy || (isNew ? base.preparedBy || '' : ''), maxlength: 40 });
+    const role = h('input', { value: p.approverRole || (isNew ? base.approverRole || '' : ''), placeholder: '主管', maxlength: 40 });
+    const goals = h('textarea', { rows: 5, class: 'notice-text' }, (isNew ? base.goals || [] : p.goals || []).join('\n'));
+    const err = h('p', { class: 'hint err' });
+    const dlg = App.dialog(h('form', { class: 'dialog-form', onsubmit: (e) => {
+      e.preventDefault();
+      const y = String(parseInt(yr.value, 10));
+      if (!/^\d{4}$/.test(y)) { err.textContent = '請輸入四位數的年度，例如 2028。'; return; }
+      if (isNew && plans()[y]) { err.textContent = y + ' 年度已經有計畫了，請直接在「年度」選單切換。'; return; }
+      const np = Object.assign(isNew ? { approvedBy: '', approvedDate: '', sessions: [] } : p, { title: title.value.trim() || y + ' 年度資訊安全訓練計畫', docNo: docNo.value.trim(), preparedBy: prep.value.trim(), approverRole: role.value.trim() || '主管',
+        goals: goals.value.split('\n').map((x) => x.trim()).filter(Boolean) });
+      savePlan(y, np); year = y; dlg.close(); App.render();
+      App.toast(isNew ? '已建立 ' + y + ' 年度計畫，接著在下方新增場次。' : '已更新計畫資訊');
+    } },
+      h('h2', {}, isNew ? '＋ 新增年度計畫' : '✏️ 編輯計畫資訊'),
+      isNew ? h('p', { class: 'hint' }, '可以建立下一年度（如 2028），也可以補建過去的年度（如 2026）。文件編號、制訂人與訓練目標先帶入 ' + year + ' 年度的內容，可直接修改。') : null,
+      f('年度', yr), f('計畫名稱', title, isNew ? '補建的計畫可在名稱註明，例如「2026 年度資訊安全訓練計畫（補）」。' : ''), f('文件編號', docNo), f('制訂人／單位', prep), f('核准人職稱', role), f('訓練目標（一行一項）', goals), err,
+      h('div', { class: 'dialog-actions' }, h('button', { class: 'btn primary' }, isNew ? '建立' : '儲存'), h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, '取消'))), 'wide');
+  }
+
   function planTab() {
     const ys = Object.keys(plans()).sort();
     if (!year || !plans()[year]) year = ys[ys.length - 1] || String(App.now().getFullYear() + 1);
@@ -37,8 +64,9 @@
     const proN = new Set(p.sessions.map((s) => s.courseId).filter((id) => (App.courseMeta(id) || {}).type === 'pro')).size;
     return h('div', {},
       h('div', { class: 'noprint toolbar' }, h('label', {}, '年度 ', h('select', { onchange: (e) => { year = e.target.value; App.render(); } }, ys.map((y) => h('option', { value: y, selected: y === year }, y)))),
-        h('button', { class: 'btn small', onclick: () => window.print() }, '🖨️ 列印計畫表'), h('button', { class: 'btn small', onclick: () => exportPlan(p) }, '匯出設定（貼回 tenant.js）'),
-        App.store.get('planOverride') ? h('button', { class: 'btn small ghost', onclick: () => { if (confirm('放棄本機的調整，回到企業設定檔的內容？')) { App.store.del('planOverride'); location.reload(); } } }, '還原為設定檔內容') : null),
+        h('button', { class: 'btn small primary', onclick: () => planDialog() }, '＋ 新增年度計畫'), h('button', { class: 'btn small', onclick: () => planDialog(p) }, '✏️ 編輯計畫資訊'),
+        h('button', { class: 'btn small', onclick: () => App.print() }, '🖨️ 列印計畫表'), h('button', { class: 'btn small', onclick: () => exportPlan(p) }, '匯出設定（貼回 tenant.js）'),
+        App.store.get('planOverride') ? h('button', { class: 'btn small ghost', onclick: () => { App.confirm('放棄這台裝置上的調整（含新增的年度計畫），回到企業設定檔的內容？').then((ok) => { if (ok) { App.store.del('planOverride'); location.reload(); } }); } }, '還原為設定檔內容') : null),
       h('div', { class: 'sheet' },
         h('h2', {}, App.tenant.name), h('h3', {}, p.title + (p.docNo ? '（' + p.docNo + '）' : '')),
         h('h4', {}, '一、訓練目標'), h('ol', {}, (p.goals || []).map((g) => h('li', {}, g))),
@@ -49,8 +77,9 @@
             h('td', {}, edit(s, 'time', '14:00-17:00', '7.5em')), h('td', {}, itemTitle(s), s.note ? h('small', { class: 'muted' }, s.note) : null), h('td', {}, itemHours(s)),
             h('td', {}, edit(s, 'mode', '實體／線上', '6em')), h('td', {}, edit(s, 'place', '地點')), h('td', {}, edit(s, 'instructor', '講師')),
             h('td', { class: 'noprint' }, edit(s, 'code', '簽到碼', '6em')),
-            h('td', { class: 'noprint' }, s.courseId && App.courseMeta(s.courseId) ? h('button', { class: 'btn small', title: '這個場次的課程簡介與上課通知', onclick: () => App.shareCourse(App.courseMeta(s.courseId), s.id) }, '📣 通知') : null, ' ', h('button', { class: 'btn small ghost', title: '刪除場次', onclick: () => { if (confirm('刪除這個場次？')) { p.sessions.splice(p.sessions.indexOf(s), 1); savePlan(year, p); App.render(); } } }, '✕')))))),
+            h('td', { class: 'noprint' }, s.courseId && App.courseMeta(s.courseId) ? h('button', { class: 'btn small', title: '這個場次的課程簡介與上課通知', onclick: () => App.shareCourse(App.courseMeta(s.courseId), s.id) }, '📣 通知') : null, ' ', h('button', { class: 'btn small ghost', title: '刪除場次', onclick: () => { App.confirm('刪除這個場次？', '刪除').then((ok) => { if (ok) { p.sessions.splice(p.sessions.indexOf(s), 1); savePlan(year, p); App.render(); } }); } }, '✕')))))),
         onbs.length ? h('p', {}, h('b', {}, '新進人員課程（不排場次）：'), onbs.map((c) => c.title + '（' + c.hours + ' 小時）').join('、') + '。新人到職當日於平台自行上課並登記上課日期，完成課後測驗、守則簽收與保密切結書後，下載完訓證明（PDF）交人資單位留存。') : null,
+        p.sessions.length ? null : h('p', { class: 'hint noprint' }, '這個年度還沒有場次。請在下方選課程後按「＋ 加入」，再調整日期、時間、地點與講師。'),
         h('p', { class: 'noprint' }, '新增場次：', sel, ' ', h('button', { class: 'btn small', onclick: () => {
           const [k, id] = sel.value.split(':'), n = { id: 'S' + Date.now().toString(36).toUpperCase(), date: year + '-01-01', time: '14:00-17:00', mode: '實體', place: '', instructor: '', code: Math.random().toString(36).slice(2, 7).toUpperCase() };
           n[k === 'c' ? 'courseId' : 'libId'] = id; p.sessions.push(n); savePlan(year, p); App.render(); } }, '＋ 加入')),
@@ -64,12 +93,12 @@
         h('table', { class: 'tbl sign' }, h('tbody', {}, h('tr', {}, h('th', {}, '制訂'), h('td', {}, p.preparedBy || ''), h('th', {}, '核准（' + (p.approverRole || '主管') + '）'),
           h('td', {}, p.approvedBy ? p.approvedBy + '　' + p.approvedDate : h('span', { class: 'muted' }, '尚未核准'))))),
         h('p', { class: 'noprint' }, p.approvedBy ? h('button', { class: 'btn small ghost', onclick: () => { p.approvedBy = ''; p.approvedDate = ''; savePlan(year, p); App.render(); } }, '撤回核准（計畫有調整時）')
-          : h('button', { class: 'btn primary', onclick: () => { const n = prompt('核准人姓名（' + (p.approverRole || '主管') + '）：'); if (n && n.trim()) { p.approvedBy = n.trim(); p.approvedDate = App.ymd(); savePlan(year, p); App.addRecord('plan-approve', { doc: p.title, approver: n.trim() }); App.render(); } } }, '主管核准本計畫'))));
+          : h('button', { class: 'btn primary', onclick: () => { App.ask('核准人姓名（' + (p.approverRole || '主管') + '）').then((n) => { if (n) { p.approvedBy = n; p.approvedDate = App.ymd(); savePlan(year, p); App.addRecord('plan-approve', { doc: p.title, approver: n }); App.render(); } }); } }, '主管核准本計畫'))));
   }
   function exportPlan(p) {
     const txt = '/* 貼到 tenants/' + App.tenantId + '/tenant.js 的 plans 內，取代 ' + year + ' 年的內容 */\n' + year + ': ' + JSON.stringify(p, null, 2) + '\n';
     const ta = h('textarea', { class: 'code', readonly: true, rows: 16 }, txt);
-    App.dialog(h('div', { class: 'dialog-form wide' }, h('h2', {}, '匯出年度計畫設定'), h('p', { class: 'hint' }, '管理區的調整只存在你這台裝置。要讓所有學員看到，請把下面的內容交給網站維護者貼回企業設定檔（或請 Claude Code 代為更新）。'), ta,
+    App.dialog(h('div', { class: 'dialog-form wide' }, h('h2', {}, '匯出年度計畫設定'), h('p', { class: 'hint' }, '管理區的調整（含新增的年度計畫）只存在你這台裝置。要讓所有學員看到，請把下面的內容交給網站維護者貼回企業設定檔（或請 Claude Code 代為更新）。'), ta,
       h('div', { class: 'dialog-actions' }, h('button', { class: 'btn primary', onclick: () => { ta.select(); navigator.clipboard && navigator.clipboard.writeText(txt).then(() => App.toast('已複製')); } }, '複製'))), 'wide');
   }
 
@@ -131,7 +160,7 @@
     return h('div', {},
       h('div', { class: 'noprint toolbar' },
         hasBackend ? h('button', { class: 'btn small primary', onclick: loadRemote }, remote ? '↻ 重新載入後端紀錄' : '載入全公司紀錄（後端）') : h('span', { class: 'pill' }, '未設定紀錄後端：只看得到這台裝置的紀錄'),
-        h('button', { class: 'btn small', onclick: () => App.downloadCsv(recs, App.tenantId + '_訓練紀錄_' + App.ymd() + '.csv') }, '匯出全部紀錄（CSV）'), h('button', { class: 'btn small', onclick: () => window.print() }, '🖨️ 列印簽到暨測驗紀錄表'),
+        h('button', { class: 'btn small', onclick: () => App.downloadCsv(recs, App.tenantId + '_訓練紀錄_' + App.ymd() + '.csv') }, '匯出全部紀錄（CSV）'), h('button', { class: 'btn small', onclick: () => App.print() }, '🖨️ 列印簽到暨測驗紀錄表'),
         allProofs.length ? h('button', { class: 'btn small', onclick: async (e) => { e.target.disabled = true; for (const r of allProofs) { await App.downloadProof(r); await new Promise((ok) => setTimeout(ok, 400)); } e.target.disabled = false; } }, '📄 下載全部簽署與完訓證明（' + allProofs.length + ' 份 PDF）') : null),
       hasBackend ? null : h('p', { class: 'hint' }, '要彙整全公司的簽到與成績，請依 backend/README.md 部署 Google 試算表後端，並把網址填入企業設定檔的 backend.url。'),
       courses.map((c) => { const rows = report(c); return h('div', { class: 'sheet' }, h('h3', {}, c.emoji + ' ' + c.title + '　教育訓練簽到暨測驗紀錄表'),

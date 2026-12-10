@@ -530,7 +530,7 @@
         h('p', {}, '訓練時數 ' + c.hours + ' 小時｜課後測驗 ' + st.score + ' 分｜' + (onb && cd ? '上課日期 ' + cd : App.ymd(new Date(st.p.quiz.ts)))),
         h('div', { class: 'cert-foot' }, App.charImg('allan', 'smile'), h('p', {}, '講師：Allan Lo 顧問 與 AI 小助手阿拉蕾', h('br'), h('small', {}, '資安學堂｜企業資安教育訓練平台')), App.charImg('arale', 'thumb')))),
       onb ? h('div', { class: 'noprint' }, App.hrBox(id)) : null,
-      h('p', { class: 'cta noprint' }, !onb && rec ? App.proofButton(rec, '📄 下載完訓證明（PDF）', 'btn primary') : null, h('button', { class: 'btn' + (rec ? '' : ' primary'), onclick: () => window.print() }, '🖨️ 列印這一頁'), h('a', { class: 'btn', href: '#course/' + id }, '回課程')));
+      h('p', { class: 'cta noprint' }, !onb && rec ? App.proofButton(rec, '📄 下載完訓證明（PDF）', 'btn primary') : null, h('button', { class: 'btn' + (rec ? '' : ' primary'), onclick: () => App.print() }, '🖨️ 列印這一頁'), h('a', { class: 'btn', href: '#course/' + id }, '回課程')));
   });
 
   /* ---------- 保密切結書線上簽署 ---------- */

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const App = (window.App = {});
-  const VER = '20261210h';
+  const VER = '20261210i';
 
   /* ---------- DOM ---------- */
   App.h = function h(tag, attrs, ...kids) {
@@ -154,6 +154,43 @@
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
     dlg.showModal();
     return dlg;
+  };
+
+  /* 確認與輸入視窗：平台嵌在其他網站（iframe）時，瀏覽器會擋掉內建的 confirm／prompt，所以用自己的對話框 */
+  App.confirm = (msg, okLabel) => new Promise((done) => {
+    let ans = false;
+    const dlg = App.dialog(h('div', { class: 'dialog-form' }, h('p', {}, msg),
+      h('div', { class: 'dialog-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => { ans = true; dlg.close(); } }, okLabel || '確定'),
+        h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, '取消'))));
+    dlg.addEventListener('close', () => done(ans));
+  });
+  App.ask = (msg, val) => new Promise((done) => {
+    let ans = null;
+    const inp = h('input', { value: val || '', required: true, maxlength: 60, autocomplete: 'off' });
+    const dlg = App.dialog(h('form', { class: 'dialog-form', onsubmit: (e) => { e.preventDefault(); ans = inp.value.trim(); dlg.close(); } }, h('label', { class: 'field' }, h('span', {}, msg), inp),
+      h('div', { class: 'dialog-actions' }, h('button', { class: 'btn primary' }, '確定'), h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, '取消'))));
+    dlg.addEventListener('close', () => done(ans));
+  });
+  /* 列印：平台嵌在其他網站時，瀏覽器不讓內嵌頁面呼叫列印，改把目前畫面開到新分頁再列印 */
+  App.embedded = () => { try { return window.self !== window.top; } catch (e) { return true; } };
+  App.print = function () {
+    if (!App.embedded()) return window.print();
+    const src = document.getElementById('app'), body = src.cloneNode(true);
+    const from = src.querySelectorAll('input, select, textarea'), to = body.querySelectorAll('input, select, textarea');
+    from.forEach((el, i) => { const c = to[i];
+      if (el.tagName === 'SELECT') [...c.options].forEach((o, n) => { if (n === el.selectedIndex) o.setAttribute('selected', ''); else o.removeAttribute('selected'); });
+      else if (el.tagName === 'TEXTAREA') c.textContent = el.value;
+      else if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked) c.setAttribute('checked', ''); else c.removeAttribute('checked'); }
+      else c.setAttribute('value', el.value); });
+    const css = [...document.querySelectorAll('link[rel=stylesheet]')].map((l) => '<link rel="stylesheet" href="' + l.href + '">').join('');
+    const w = window.open('', '_blank');
+    if (!w) { App.toast('瀏覽器擋住了新分頁。請允許彈出視窗，或在新分頁開啟平台後再列印。', 'err'); return; }
+    w.document.write('<!DOCTYPE html><html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + document.title.replace(/</g, '&lt;') + '</title>' +
+      '<base href="' + location.href.split(/[?#]/)[0] + '">' + css + '</head><body class="' + document.body.className + ' printwin">' +
+      '<p class="noprint printbar"><button class="btn primary" onclick="window.print()">🖨️ 列印</button> 若沒有自動跳出列印視窗，請按這個按鈕，或按 Ctrl＋P（Mac：⌘＋P）。印完可關閉這個分頁。</p>' +
+      '<main id="app">' + body.innerHTML + '</main></body></html>');
+    w.document.close();
+    w.addEventListener('load', () => setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* 被擋時，使用者按畫面上的按鈕 */ } }, 600));
   };
 
   /* ---------- 紀錄：簽到、測驗、進度、簽署（本機保存，並同步到企業設定的後端） ---------- */
