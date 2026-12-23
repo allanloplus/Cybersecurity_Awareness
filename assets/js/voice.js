@@ -18,7 +18,29 @@
     if (!on) Voice.stop();
     listeners.forEach((fn) => fn(on));
   };
-  Voice.url = function (courseId, who, text) {
+  /* Allan 的聲音：預設本人（voice_allan/，清單在 courses/voice_allan.js），可切換回雲哲（voice/）。
+     還沒有本人聲音的句子一律用雲哲。網址加 ?v=yunjhe 或 ?v=allan 可直接指定；選擇記在這台裝置。 */
+  const OWN = new Set(window.VOICE_ALLAN || []);
+  const ownPick = () => { try { return localStorage.getItem('sa:allanVoice'); } catch (e) { return null; } };
+  const ownQuery = new URLSearchParams(location.search).get('v');
+  let own = ownQuery === 'yunjhe' || ownQuery === 'allan' ? ownQuery === 'allan' : ownPick() !== 'yunjhe';
+  const pickOwn = (url) => (own && url && OWN.has(url) ? url.replace('/voice/', '/voice_allan/') : url);
+  Voice.url = (courseId, who, text) => pickOwn(baseUrl(courseId, who, text));
+  /* 切換鈕：這門課有本人聲音時才出現 */
+  Voice.ownButton = function (courseId, onChange) {
+    const dir = 'courses/' + courseId.slice(0, 4) + '/' + courseId + '/';
+    if (![...OWN].some((u) => u.startsWith(dir))) return null;
+    const btn = h('button', { type: 'button', class: 'btn small', onclick: () => {
+      own = !own;
+      try { localStorage.setItem('sa:allanVoice', own ? 'allan' : 'yunjhe'); } catch (e) { /* 無痕模式：只有這次有效 */ }
+      paint();
+      if (onChange) onChange();
+    } });
+    const paint = () => { btn.textContent = 'Allan：' + (own ? '本人聲音' : '雲哲') + ' ⇄'; btn.title = '切換 Allan 的聲音：改用' + (own ? '雲哲（系統語音）' : '本人聲音'); };
+    paint();
+    return btn;
+  };
+  function baseUrl(courseId, who, text) {
     if (!courseId) {   /* 企業自己的文字（政策朗讀） */
       const t = (window.TENANT_VOICE || {})[App.tenantId];
       const tf = t && t[who + '|' + text];
@@ -27,7 +49,7 @@
     const m = (window.COURSE_VOICE || {})[courseId];
     const f = m && m[who + '|' + text];
     return f ? 'courses/' + courseId.slice(0, 4) + '/' + courseId + '/voice/' + f : null;
-  };
+  }
 
   /* 瀏覽器語音（備援）：同一個中文聲音，用音高與速度區分兩個角色 */
   const TTS = { allan: [0.85, 1.05], arale: [1.5, 1.15] };

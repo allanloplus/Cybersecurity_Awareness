@@ -69,7 +69,7 @@
 ## 必須遵守
 
 1. **多企業共用**：教材台詞不寫特定企業名稱、文件編號與自訂數值（密碼長度、鎖定分鐘數）；公司規定一律用 `tenant` 黑板從企業設定顯示。
-2. **語音（必做）**：使用既有課程的聲音，不可更換。Allan `zh-TW-YunJheNeural` rate `+6%`；阿拉蕾 `zh-TW-HsiaoYuNeural` rate `+12%` pitch `+28Hz`。
+2. **語音（必做）**：Allan 預設用**本人聲音**（`voice_allan/`，由 allan-voice-tools 產生，清單 `courses/voice_allan.js`），雲哲版保留、可切換；新台詞還沒有本人聲音時自動用雲哲。以下系統語音照舊產生，不可更換。Allan `zh-TW-YunJheNeural` rate `+6%`；阿拉蕾 `zh-TW-HsiaoYuNeural` rate `+12%` pitch `+28Hz`。
    改完台詞後執行 `python3 tools/build_voice.py <代號>` 並把 `voice/` 一併提交。網站以「角色|台詞文字」對應語音檔，找不到時改用瀏覽器語音。
    政策與守則頁「聽 Allan 朗讀政策」同樣用預先合成的語音：新增企業或改政策後執行 `python3 tools/build_voice.py tenants`，並提交 `tenants/<企業>/voice/`（瀏覽器語音不是 Allan 的聲音，只當備援）。
 3. **事實**：不捏造事件、金額、公司名與統計數字；法規條號與時限只寫確定的。回報時列出需要 Allan 審閱的內容。

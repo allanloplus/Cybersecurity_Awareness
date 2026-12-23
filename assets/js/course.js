@@ -472,7 +472,7 @@
     App.onCleanup(() => document.removeEventListener('keydown', onKey));
 
     root.append(h('div', { class: 'p-head' }, h('a', { href: '#course/' + id, class: 'back' }, '← ' + c.title),
-      h('b', {}, '第 ' + (+ui + 1) + ' 單元｜' + u.title), dots, App.Voice.toggleButton()), stage, ctrl);
+      h('b', {}, '第 ' + (+ui + 1) + ' 單元｜' + u.title), dots, App.Voice.ownButton(id, () => { if (steps[si].t === 'scene') { clear(); speak(); } }), App.Voice.toggleButton()), stage, ctrl);
     paint();
     return root;
   });
