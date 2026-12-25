@@ -281,3 +281,7 @@ select { max-width: 100%; } .admin .card { overflow-x: auto; } .board { max-heig
 .theme-btn { flex: none; display: inline-flex; gap: 4px; align-items: center; padding: 4px 10px; border-radius: 999px; border: 2px solid var(--ink); background: #fff; color: var(--ink); font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .theme-btn i { font-style: normal; } .theme-link { background: none; border: 0; padding: 0; color: var(--navy); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font-size: inherit; }
 @media (max-width: 760px) { .theme-btn span { display: none; } .theme-btn { padding: 4px 7px; } #top { gap: 6px; } .brand { flex: 1 1 0; min-width: 0; } .brand > span:last-child { min-width: 0; } .brand small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+
+/* 訓練管理入口：頁首的齒輪（平板與手機不用捲到最底），頁尾改成好點的按鈕 */
+#top .nav-admin { flex: none; text-decoration: none; } #top .nav-admin i { font-style: normal; }
+#foot { padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px)); } #foot .foot-admin { display: inline-block; margin: 6px 4px; padding: 8px 14px; text-decoration: none; }
