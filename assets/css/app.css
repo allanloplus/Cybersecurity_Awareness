@@ -285,3 +285,10 @@ select { max-width: 100%; } .admin .card { overflow-x: auto; } .board { max-heig
 /* 訓練管理入口：頁首的齒輪（平板與手機不用捲到最底），頁尾改成好點的按鈕 */
 #top .nav-admin { flex: none; text-decoration: none; } #top .nav-admin i { font-style: normal; }
 #foot { padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px)); } #foot .foot-admin { display: inline-block; margin: 6px 4px; padding: 8px 14px; text-decoration: none; }
+
+/* 手機頁首：平台名稱不可被擠成直排；點數與連續天數是配角，窄螢幕收起來（學習護照裡看得到） */
+.brand b { white-space: nowrap; }
+@media (max-width: 760px) { .brand > span:last-child { overflow: hidden; } .brand b { overflow: hidden; text-overflow: ellipsis; } }
+@media (max-width: 520px) { .me-chip .fire, .me-chip .xp { display: none; } .me-chip { padding: 4px 10px; max-width: 46vw; } .me-chip .nm { overflow: hidden; text-overflow: ellipsis; } #top .theme-btn, #top .logout-btn { padding: 4px 7px; margin-left: 0; } }
+/* 平板直向：選單自己一排，六個項目都看得到 */
+@media (min-width: 761px) and (max-width: 1100px) { #top { flex-wrap: wrap; row-gap: 6px; } .nav { order: 3; width: 100%; margin: 0; justify-content: center; } .me-chip { margin-left: auto; } }

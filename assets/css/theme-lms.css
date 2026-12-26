@@ -121,3 +121,9 @@ html[data-theme="lms"] {
   [data-theme="lms"] .hero { padding: 18px 18px 0; } [data-theme="lms"] .hero .duo .allan { height: 110px; } [data-theme="lms"] .hero .duo .arale { height: 90px; } [data-theme="lms"] .board { padding: 14px 16px; }
 }
 @media print { [data-theme="lms"] body { background: #fff; } [data-theme="lms"] .sheet, [data-theme="lms"] .cert, [data-theme="lms"] .card { box-shadow: none; } }
+
+/* 手機：頁首留白與分頁列收緊，六個分頁盡量一排看得到 */
+@media (max-width: 760px) { [data-theme="lms"] #top { padding: 8px 12px 0; row-gap: 6px; min-height: 0; } [data-theme="lms"] .brand .lantern { font-size: 20px; } }
+@media (max-width: 520px) { [data-theme="lms"] #top { padding: 8px 8px 0; } [data-theme="lms"] .nav a { font-size: 13px; padding: 7px 4px; flex: 1 0 auto; justify-content: center; } }
+@media (max-width: 380px) { [data-theme="lms"] .nav a { font-size: 12px; padding: 7px 3px; } }
+@media (min-width: 761px) and (max-width: 1100px) { [data-theme="lms"] #top { padding: 8px 20px 0; } [data-theme="lms"] .nav a { padding: 8px 13px; } }
